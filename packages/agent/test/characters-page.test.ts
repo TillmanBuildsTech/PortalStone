@@ -241,34 +241,64 @@ describe('sessions page, two characters', () => {
 
 });
 
+/** Two characters, each with one dungeon run, so the Runs page has instanced rows to list. */
+function twoCharacterDungeons(): Store {
+  const s = store();
+  s.replaceSessionsFrom('/logs/main.txt', 0, [snapshot(1_000_000, 90_000, 'Deadmines', 'dungeon')], {
+    guid: 'Player-1',
+    name: 'Dead Sadfatkid',
+  });
+  s.replaceSessionsFrom('/logs/alt.txt', 0, [snapshot(2_000_000, 4_000, 'Wailing Caverns', 'dungeon')], {
+    guid: 'Player-2',
+    name: 'Slouch Mage',
+  });
+  return s;
+}
+
 describe('runs page, two characters', () => {
   it('marks each run with its character, and follows the scope', () => {
-    const all = renderRuns(ctxFor(twoCharacters()));
+    const all = renderRuns(ctxFor(twoCharacterDungeons()));
     expect(all).toContain('Slouch Mage');
     expect(all).toContain('Dead Sadfatkid');
     expect(all).toContain('<th>character</th>');
 
-    const alt = renderRuns(ctxFor(twoCharacters(), 'Slouch Mage'));
+    const alt = renderRuns(ctxFor(twoCharacterDungeons(), 'Slouch Mage'));
     expect(alt).toContain('<h1>Runs · Slouch Mage</h1>');
     expect(alt).not.toContain('/run?id=1');
   });
 
-  it('filters the flat list to one kind of run', () => {
+  it('lists instanced runs only, and open-world zones never reach the page', () => {
     const s = store();
     s.replaceSessionsFrom('/logs/a.txt', 0, [mixedNight()], { guid: 'Player-1', name: 'Solo' });
 
     const all = renderRuns(ctxFor(s));
-    expect(all).toContain('>Durotar<');
+    // the dungeon is a run; the open-world zone it sat beside is scenery and stays off this page
     expect(all).toContain('>Deadmines<');
+    expect(all).not.toContain('>Durotar<');
 
     const dungeons = renderRuns(ctxFor(s), { kind: 'dungeon' });
     expect(dungeons).toContain('<h1>Runs · dungeons</h1>');
     expect(dungeons).toContain('>Deadmines<');
-    // the open-world zone is gone from the list once the filter is on dungeons
-    expect(dungeons).not.toContain('>Durotar<');
 
     // an unknown filter value is ignored rather than emptying the page
-    expect(renderRuns(ctxFor(s), { kind: 'nonsense' })).toContain('>Durotar<');
+    expect(renderRuns(ctxFor(s), { kind: 'nonsense' })).toContain('>Deadmines<');
+  });
+
+  it('shows a dungeon that recent open-world wandering would have pushed out of a flat window', () => {
+    const s = store();
+    // one old dungeon, then a long run of newer open-world zones in later sessions
+    s.replaceSessionsFrom('/logs/dungeon.txt', 0, [snapshot(1_000_000, 8000, 'Deadmines', 'dungeon')], {
+      guid: 'Player-1',
+      name: 'Solo',
+    });
+    const zones = Array.from({ length: 200 }, (_, i) =>
+      snapshot(5_000_000 + i * 700_000, 1000, `Barrens ${i}`, 'zone'),
+    );
+    s.replaceSessionsFrom('/logs/grind.txt', 0, zones, { guid: 'Player-1', name: 'Solo' });
+
+    const all = renderRuns(ctxFor(s));
+    expect(all).toContain('>Deadmines<');
+    expect(all).not.toContain('Barrens 0');
   });
 });
 

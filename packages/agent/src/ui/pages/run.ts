@@ -1,9 +1,14 @@
 /**
- * One zone visit — the drill-in.
+ * One run — the drill-in.
  *
  * This is the page that answers "how did I actually do in that run": the rate, the abilities that
  * produced it, what hit back, and how it compares with your other runs in the same place. The
  * comparison is the part only this app can offer, because it has every run you have ever logged.
+ *
+ * It opens from two places and serves both: a dungeon, raid or battleground from the Runs page, and
+ * an open-world zone from a session's timeline. The headline metrics change with the kind — trash
+ * clear-rates read for an afternoon in the Barrens, not for a Deadmines clear — so the KPI row is
+ * built per run rather than fixed.
  */
 import { columnChart, distribution } from '../charts';
 import { cards, kindPill, metas, page, section, specPill } from '../shell';
@@ -11,6 +16,8 @@ import { compact, dateLabel, dur, esc, num, pct, when } from '../format';
 import { abilityTable, castsByRankTable, deathSummary } from '../parts';
 import type { Ctx } from '../context';
 import { perHourLabel, throughputFrom } from './sessionStats';
+import { RUN_KINDS } from '../../store';
+import type { SegmentRow } from '../../store';
 import { runTrend } from './runCompare';
 import { specEvidenceText, specForRun, specTitle } from '../specInfo';
 import { companionRoster } from './people';
@@ -162,6 +169,44 @@ export function renderRun(ctx: Ctx, id: number): string | null {
     (t.kind === 'healing' ? healingSection + damageSection + takenSection : damageSection + healingSection + takenSection) +
     castsSection;
 
+  // The KPI row, chosen by kind. Every run leads with output, what it cost, and your deaths — the
+  // numbers that mean the same thing everywhere. The tail differs: an instanced run cares about
+  // your killing blows and whether the group went down, while an open-world stretch is measured by
+  // how fast you cleared trash, so it keeps the kill-rate cards that would be noise in a dungeon.
+  const instanced = (RUN_KINDS as readonly string[]).includes(seg.kind);
+  function statCards(seg: SegmentRow): { k: string; v: string; hint?: string; lead?: boolean }[] {
+    const lead = [
+      { k: `${t.kind} per second`, v: num(t.rate), hint: unit, lead: true },
+      { k: `${t.kind} done`, v: num(t.total) },
+      { k: `${t.otherKind} done`, v: num(t.otherTotal) },
+      { k: 'damage taken', v: num(seg.damage_taken) },
+      { k: 'dtps', v: num(dtps) },
+    ];
+    if (instanced) {
+      const groupDeaths =
+        seg.kind === 'battleground'
+          ? { k: 'field deaths', v: num(seg.field_deaths), hint: `${num(seg.players_died)} players` }
+          : { k: 'party deaths', v: num(seg.field_deaths), hint: `${num(seg.players_died)} players` };
+      return [
+        ...lead,
+        { k: seg.kind === 'battleground' ? 'killing blows' : 'your kills', v: num(seg.kills), hint: 'last hit' },
+        { k: 'your deaths', v: num(seg.my_deaths) },
+        groupDeaths,
+        { k: 'casts', v: num(seg.casts) },
+      ];
+    }
+    return [
+      ...lead,
+      { k: 'field kills', v: num(seg.field_kills), hint: "everyone's" },
+      { k: 'your kills', v: num(seg.kills), hint: 'last hit' },
+      { k: 'kills / hr', v: perHourLabel(seg.field_kills, seg.duration_s), hint: 'wall clock' },
+      { k: 'kills / combat hr', v: perHourLabel(seg.field_kills, seg.engaged_s), hint: 'in combat' },
+      { k: 'your deaths', v: num(seg.my_deaths) },
+      { k: 'field deaths', v: num(seg.field_deaths), hint: `${num(seg.players_died)} players` },
+      { k: 'casts', v: num(seg.casts) },
+    ];
+  }
+
   const sessionLink = session ? `<a href="/session?id=${session.id}">${esc(session.zone_name)}</a>` : 'session';
 
   const body = `
@@ -178,20 +223,7 @@ export function renderRun(ctx: Ctx, id: number): string | null {
       session ? `${pct(runTotal, sessionTotal, 0)} of the session's output` : null,
       specGuess ? `spec inferred from ${specEvidenceText(specGuess)}` : null,
     ])}
-    ${cards([
-      { k: `${t.kind} per second`, v: num(t.rate), hint: unit, lead: true },
-      { k: `${t.kind} done`, v: num(t.total) },
-      { k: `${t.otherKind} done`, v: num(t.otherTotal) },
-      { k: 'damage taken', v: num(seg.damage_taken) },
-      { k: 'dtps', v: num(dtps) },
-      { k: 'field kills', v: num(seg.field_kills), hint: "everyone's" },
-      { k: 'your kills', v: num(seg.kills), hint: 'last hit' },
-      { k: 'kills / hr', v: perHourLabel(seg.field_kills, seg.duration_s), hint: 'wall clock' },
-      { k: 'kills / combat hr', v: perHourLabel(seg.field_kills, seg.engaged_s), hint: 'in combat' },
-      { k: 'your deaths', v: num(seg.my_deaths) },
-      { k: 'field deaths', v: num(seg.field_deaths), hint: `${num(seg.players_died)} players` },
-      { k: 'casts', v: num(seg.casts) },
-    ])}
+    ${cards(statCards(seg))}
     ${compare}
     ${companionRoster('grouped with', store.segmentCompanions(seg.id), {
       tz: session?.offset_min ?? 0,

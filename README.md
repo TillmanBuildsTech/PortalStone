@@ -37,7 +37,7 @@ MVP is and how to test it, and `docs/SAVEDVARS.md` for how addon data is read an
     npm install
     npm run mvp                  # scan, open http://127.0.0.1:48120, rescan every 60s
     #   /          sessions       /session?id=  one session, timeline + runs
-    #   /run?id=   one zone visit /runs         every zone visit
+    #   /run?id=   one run         /runs         every dungeon, raid and battleground
     #   /dashboards  your own views: draggable, resizable, editable cards over
     #                chosen data, chart type and time window (minutes → days)
     #   /addons    installed addons and what they expose    /addon?f=  property browser

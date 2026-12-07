@@ -632,6 +632,13 @@ export function whoIs(alias = ''): string {
 }
 
 /**
+ * The run kinds the Runs page is about: instanced content you choose to enter and can compare like
+ * with like. Everything else a `zone_segment` records — open-world zones, cities — is scenery that
+ * belongs to a session, not a run worth a row of its own.
+ */
+export const RUN_KINDS = ['dungeon', 'raid', 'battleground'] as const;
+
+/**
  * Which account a SavedVariables path belongs to: `_forever_/LANC3RR1` for
  * `…/_forever_/WTF/Account/LANC3RR1/SavedVariables/BagBrother.lua`. Keyed by flavor and account
  * rather than the whole path, so the same account under a moved install is still one account.
@@ -1573,6 +1580,29 @@ export class Store {
     const args = character ? [character, limit] : [limit];
     return this.db
       .prepare(`SELECT * FROM zone_segment ${where} ORDER BY start_ms DESC LIMIT ?`)
+      .all(...args) as unknown as SegmentRow[];
+  }
+
+  /**
+   * Every instanced run across all sessions, newest first — what the Runs page lists.
+   *
+   * Only {@link RUN_KINDS}: dungeons, raids and battlegrounds. Open-world zones and cities are a
+   * session's scenery, not a run you measure against others, and they outnumber instances tenfold —
+   * a plain `recentRuns` list drowns the handful of dungeons you actually want to see. Filtering in
+   * the query instead means the limit counts instances, so every dungeon you have ever run shows,
+   * not just the few that fall inside the most recent N segments of any kind.
+   */
+  instancedRuns(limit = 1000, character: string | null = null): SegmentRow[] {
+    const placeholders = RUN_KINDS.map(() => '?').join(',');
+    const clauses = [`kind IN (${placeholders})`];
+    const args: (string | number)[] = [...RUN_KINDS];
+    if (character) {
+      clauses.push(`${whoIs()} = ?`);
+      args.push(character);
+    }
+    args.push(limit);
+    return this.db
+      .prepare(`SELECT * FROM zone_segment WHERE ${clauses.join(' AND ')} ORDER BY start_ms DESC LIMIT ?`)
       .all(...args) as unknown as SegmentRow[];
   }
 
