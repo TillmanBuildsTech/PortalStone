@@ -212,6 +212,9 @@ async function main(): Promise<void> {
   // Only record the new schema once every log re-read cleanly: a log that failed must get the
   // full-rebuild path again next start rather than leave a hole in the detail.
   if (backfill && last.errors === 0) store.markDetailSchema();
+  // A --rebuild or a backfill is a one-time full re-read: clear the flag now so the 60s rescan loop
+  // below reads incrementally (skipping unchanged logs) instead of re-reading every file forever.
+  force = false;
   if (!server) {
     store.close();
     return;
