@@ -18,6 +18,7 @@ export type NavKey =
   | 'addons'
   | 'sensor'
   | 'tracked'
+  | 'connect'
   | 'diagnostics';
 
 const NAV: { key: NavKey; href: string; label: string }[] = [
@@ -29,6 +30,7 @@ const NAV: { key: NavKey; href: string; label: string }[] = [
   { key: 'addons', href: '/addons', label: 'addons' },
   { key: 'sensor', href: '/sensor', label: 'sensor' },
   { key: 'tracked', href: '/tracked', label: 'tracked' },
+  { key: 'connect', href: '/connect', label: 'connect' },
   { key: 'diagnostics', href: '/diagnostics', label: 'diagnostics' },
 ];
 

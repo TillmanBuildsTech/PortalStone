@@ -12,6 +12,8 @@
  *   --db <path>      database to run against (default: the one this user already has, so history
  *                    carries over; otherwise %PROGRAMDATA%\PortalStone\portalstone.db)
  *   --port <n>       port to serve on (default 48120)
+ *   --lan            also serve to the LAN, so a phone can reach /connect's QR code (default: off,
+ *                    bound to 127.0.0.1, nothing exposed)
  *   --target <dir>   where the release is installed (default %ProgramFiles%\PortalStone)
  *   --name <name>    service name (default portalstone)
  *   --print          stop after writing the config
@@ -21,7 +23,8 @@
  *
  * The service runs as LocalSystem, which is deliberate: it must read combat logs and SavedVariables
  * out of the game folder and a user profile without holding anyone's password, and the UI is bound
- * to 127.0.0.1 so nothing is exposed by it.
+ * to 127.0.0.1 so nothing is exposed by it — unless `--lan` is passed, which binds it to the LAN so
+ * a phone can reach it (still never the internet).
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -39,6 +42,7 @@ const flag = (name) => process.argv.includes(`--${name}`);
 
 const name = arg('name', 'portalstone');
 const port = Number(arg('port', '48120'));
+const lan = flag('lan');
 const programFiles = process.env.ProgramFiles ?? 'C:\\Program Files';
 const target = resolve(arg('target', join(programFiles, 'PortalStone')));
 const programData = process.env.ProgramData ?? 'C:\\ProgramData';
@@ -104,10 +108,11 @@ const q = (value) => JSON.stringify(value);
 
 function serviceYaml() {
   const node = process.execPath;
+  const reach = lan ? 'your LAN' : `http://127.0.0.1:${port}`;
   return [
     `name: ${name}`,
     `display_name: "PortalStone"`,
-    `description: "Local World of Warcraft performance tracker — http://127.0.0.1:${port}"`,
+    `description: "Local World of Warcraft performance tracker — ${reach}"`,
     `executable: ${q(node)}`,
     'arguments:',
     `    - ${q(join(target, 'portalstone.mjs'))}`,
@@ -115,6 +120,8 @@ function serviceYaml() {
     `    - ${q(String(port))}`,
     `    - "--db"`,
     `    - ${q(dbPath)}`,
+    // Serve to the LAN only when asked, so the default install exposes nothing beyond this machine.
+    ...(lan ? ['    - "--lan"'] : []),
     `working_directory: ${q(target)}`,
     'start_type: auto',
     'stop_method:',
@@ -260,6 +267,7 @@ for (let i = 0; i < 30; i++) {
 say();
 say(`  service  ${name} (${up ? 'running' : 'installed, but not answering yet'})`);
 say(`  ui       ${url}`);
+if (lan) say(`  phone    ${url}connect  (LAN serving is on — scan the QR there)`);
 say(`  database ${dbPath}`);
 say(`  logs     ${logFile}`);
 say();

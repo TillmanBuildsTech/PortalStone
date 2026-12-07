@@ -28,6 +28,7 @@ import { renderSensor } from './ui/pages/sensor';
 import { renderModel } from './ui/pages/model';
 import { renderAddon, decodePath } from './ui/pages/addon';
 import { renderTracked } from './ui/pages/tracked';
+import { renderConnect } from './ui/pages/connect';
 import {
   renderDashboards,
   renderDashboard,
@@ -64,6 +65,10 @@ export interface ServerOptions {
   installs: InstallInfo[];
   lastScan: () => LastScan;
   update: UpdateController;
+  /** serve to the LAN, not just this machine — binds 0.0.0.0 and allows `lanHosts` as Host */
+  lan?: boolean;
+  /** this machine's LAN IPv4 addresses, consulted only when `lan` is on */
+  lanHosts?: string[];
 }
 
 /** Form bodies are tiny (a path and a unit); anything bigger is not a form this app sends. */
@@ -185,12 +190,16 @@ function notFound(msg: string): string {
  *    dashboard, stop tracking), and the browser marks it with that site's Origin, or with
  *    Sec-Fetch-Site when it withholds the Origin. A request with neither is not from a browser
  *    page (curl, the install script), so it passes.
+ *
+ * `extraHosts` is this machine's LAN addresses when `--lan` is on, so a phone reaching the IP is
+ * served; the allowlist is still IPs and localhost only, so a rebound attacker hostname is refused.
  */
 export function refuseRequest(
   req: Pick<IncomingMessage, 'method' | 'headers'>,
   port: number,
+  extraHosts: string[] = [],
 ): string | null {
-  const own = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const own = new Set([`127.0.0.1:${port}`, `localhost:${port}`, ...extraHosts.map((h) => `${h}:${port}`)]);
   const host = (req.headers.host ?? '').toLowerCase();
   if (!own.has(host)) return `unexpected Host "${host}"`;
   const method = (req.method ?? 'GET').toUpperCase();
@@ -205,8 +214,9 @@ export function refuseRequest(
 }
 
 export function startServer(store: Store, installs: InstallInfo[], opts: ServerOptions): Server {
+  const lanHosts = opts.lan ? (opts.lanHosts ?? []) : [];
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const refused = refuseRequest(req, opts.port);
+    const refused = refuseRequest(req, opts.port, lanHosts);
     if (refused) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       res.end(`Forbidden: ${refused}\n`);
@@ -959,6 +969,9 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           } else body = html;
           break;
         }
+        case '/connect':
+          body = renderConnect(ctx, { lan: opts.lan ?? false, addresses: lanHosts, port: opts.port });
+          break;
         case '/diagnostics':
           body = renderDiagnostics(ctx);
           break;
@@ -1012,7 +1025,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
     res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
     res.end(body);
   });
-  server.listen(opts.port, '127.0.0.1');
+  server.listen(opts.port, opts.lan ? '0.0.0.0' : '127.0.0.1');
   return server;
 }
 

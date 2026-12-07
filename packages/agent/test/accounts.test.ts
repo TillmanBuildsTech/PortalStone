@@ -400,4 +400,17 @@ describe('requests from other websites', () => {
     // Another local port is another origin: some other app's page must not drive this one either.
     expect(refuseRequest(req('POST', { host: '127.0.0.1:48120', origin: 'http://127.0.0.1:3000' }), P)).toContain('cross-origin');
   });
+
+  it('serves a LAN address only when --lan passed its IP through', () => {
+    const lan = ['192.168.1.23'];
+    // Without the LAN host in the allowlist (default, 127.0.0.1-only), the IP is a stranger.
+    expect(refuseRequest(req('GET', { host: '192.168.1.23:48120' }), P)).toContain('Host');
+    // With it, a phone hitting the IP is served, and its own pages may POST back.
+    expect(refuseRequest(req('GET', { host: '192.168.1.23:48120' }), P, lan)).toBeNull();
+    expect(
+      refuseRequest(req('POST', { host: '192.168.1.23:48120', origin: 'http://192.168.1.23:48120' }), P, lan),
+    ).toBeNull();
+    // A rebound attacker hostname pointed at that IP still carries its own Host, so it is refused.
+    expect(refuseRequest(req('GET', { host: 'attacker.example:48120' }), P, lan)).toContain('Host');
+  });
 });

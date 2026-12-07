@@ -4,6 +4,7 @@
  *
  *   tsx src/main.ts                # scan, serve http://127.0.0.1:48120, rescan every 60s
  *   tsx src/main.ts --open         # same, and open the browser
+ *   tsx src/main.ts --lan          # also serve to the LAN, so a phone can reach /connect's QR code
  *   tsx src/main.ts --once         # scan and exit (for cron / a first look)
  *   tsx src/main.ts --install "D:/Blizzard/World of Warcraft"
  */
@@ -29,6 +30,7 @@ import { itemIdsIn, refreshItemNames } from './items';
 import { equippedItemIds, refreshDisplayIds } from './displayIds';
 import { isRenderableSlot } from './model';
 import { ensureSensorMetrics, readSensor } from './sensor';
+import { lanAddresses, primaryLanAddress } from './net';
 
 function arg(name: string, fallback: string | null = null): string | null {
   const i = process.argv.indexOf(`--${name}`);
@@ -76,6 +78,8 @@ async function main(): Promise<void> {
   const once = flag('once');
   const shouldOpen = flag('open') || flag('mvp');
   let force = flag('rebuild');
+  const lan = flag('lan');
+  const lanHosts = lan ? lanAddresses() : [];
   const port = Number(arg('port', '48120'));
   const dbPath = arg('db', defaultDbPath()) ?? defaultDbPath();
   const installArg = arg('install');
@@ -193,7 +197,7 @@ async function main(): Promise<void> {
   // into the database the first one is using.
   const server = once
     ? null
-    : startServer(store, installs, { port, dbPath, installs, lastScan: () => last, update: updateController });
+    : startServer(store, installs, { port, dbPath, installs, lastScan: () => last, update: updateController, lan, lanHosts });
   if (server) {
     try {
       await listening(server, port);
@@ -215,6 +219,15 @@ async function main(): Promise<void> {
 
   const url = `http://127.0.0.1:${port}/`;
   console.log(`\nInterface: ${url}`);
+  if (lan) {
+    const primary = primaryLanAddress(lanHosts);
+    if (primary) {
+      console.log(`LAN:       http://${primary}:${port}/  (phone: open ${url}connect for a QR code)`);
+      for (const addr of lanHosts.filter((a) => a !== primary)) console.log(`           http://${addr}:${port}/`);
+    } else {
+      console.log('LAN:       --lan is on, but this machine has no network address right now.');
+    }
+  }
   console.log(`Database:  ${dbPath}`);
   console.log('Rescanning every 60s. Ctrl+C to stop.\n');
   if (shouldOpen) openBrowser(url);
