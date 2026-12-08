@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextVersion } from '../../../scripts/lib/next-version.mjs';
+import { affectsDist, nextVersion } from '../../../scripts/lib/next-version.mjs';
 
 const betas = ['v0.1.0-beta.1', 'v0.1.0-beta.2', 'v0.1.0-beta.3'];
 const master = (tags: string[], packageVersion = '0.1.0') => nextVersion({ branch: 'master', packageVersion, tags });
@@ -35,5 +35,32 @@ describe('nextVersion on a release branch', () => {
 
   it('publishes nothing from any other branch', () => {
     expect(() => release('feature/x', [])).toThrow('nothing is published');
+  });
+});
+
+describe('affectsDist', () => {
+  it('ignores docs, tests, the workflow and release tooling', () => {
+    expect(
+      affectsDist([
+        'README.md',
+        'docs/RELEASING.md',
+        '.github/workflows/release.yml',
+        'packages/agent/test/update.test.ts',
+        'scripts/next-version.mjs',
+        'scripts/lib/next-version.mjs',
+        'scripts/install-service.mjs',
+      ]),
+    ).toBe(false);
+    expect(affectsDist([])).toBe(false);
+  });
+
+  it.each([
+    'packages/agent/src/ui/assets/dashboard.css',
+    'packages/core/src/zones.ts',
+    'addons/PortalStone/PortalStone.lua',
+    'scripts/updater.mjs',
+    'package-lock.json',
+  ])('publishes for %s, even alongside docs', (path) => {
+    expect(affectsDist(['README.md', path])).toBe(true);
   });
 });

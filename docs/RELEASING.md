@@ -10,10 +10,13 @@ Nothing is tagged by hand. Pushing to a branch publishes:
 
 | push to | publishes | marked |
 | --- | --- | --- |
-| `master` (including a merged PR) | `<next>-beta.<n>` | prerelease |
+| `master`, when the downloads would change | `<next>-beta.<n>` | prerelease |
 | `release/<x.y.z>` | `x.y.z` | full release |
 
-**Beta:** merge to `master`.
+**Beta:** merge to `master`. A beta is published only when something that goes into the downloads has
+changed since the last release: app or addon source (including the addon's README, which ships in its
+zip), the build scripts, or `package.json` and the lockfile. Changes to docs, tests or the workflow
+alone publish nothing. The list is `DIST_INPUTS` in `scripts/lib/next-version.mjs`.
 
 **Stable:** branch from the commit you want to ship, usually a beta you have tried, and push it:
 
