@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { normalizeChannel, pickLatest } from '../src/update';
+import { failedUpdate, initialState, normalizeChannel, pickLatest, verifyChecksum } from '../src/update';
+import { updateBanner } from '../src/ui/shell';
 
 /** A minimal GitHub release object with a zip asset, as the real API returns. */
 function release(tag: string, opts: { prerelease?: boolean; draft?: boolean; zip?: boolean } = {}) {
@@ -83,5 +88,37 @@ describe('normalizeChannel', () => {
     expect(normalizeChannel('nonsense')).toBe('beta');
     expect(normalizeChannel('beta')).toBe('beta');
     expect(normalizeChannel('stable')).toBe('stable');
+  });
+});
+
+describe('update safety', () => {
+  it('accepts only a checksum that matches', () => {
+    const zip = Buffer.from('build');
+    const good = createHash('sha256').update(zip).digest('hex');
+    expect(() => verifyChecksum(zip, `${good}\n`)).not.toThrow();
+    expect(() => verifyChecksum(zip, '')).toThrow(/mismatch/);
+    expect(() => verifyChecksum(zip, 'Not Found')).toThrow(/mismatch/);
+  });
+
+  it('reports a failed update until the build is as new as the one that failed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ps-result-'));
+    try {
+      expect(await failedUpdate(dir, '1.0.0')).toBeNull();
+      writeFileSync(join(dir, 'update-result.json'), JSON.stringify({ ok: false, version: '1.1.0', message: 'nope' }));
+      expect(await failedUpdate(dir, '1.0.0')).toBe('nope');
+      expect(await failedUpdate(dir, '1.1.0')).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('offers a retry after a failure', () => {
+    const state = initialState('beta', true);
+    state.latest = {
+      version: '9.0.0', tag: 'v9.0.0', notes: '', url: 'u', prerelease: false, publishedAt: null,
+      zipUrl: 'z', sha256Url: 's',
+    };
+    state.apply = { phase: 'error', message: 'nope' };
+    expect(updateBanner(state)).toContain('Try again');
   });
 });

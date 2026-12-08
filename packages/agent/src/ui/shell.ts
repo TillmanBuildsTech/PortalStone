@@ -766,12 +766,15 @@ export function scanStatus(ctx: Ctx | undefined): string {
  */
 export function updateBanner(u: UpdateState): string {
   const phase = u.apply.phase;
+  const apply = (text: string): string =>
+    `<form method="post" action="/api/update/apply"><button type="submit" class="linkbtn">${text}</button></form>`;
   if (phase !== 'idle') {
     if (phase === 'error') {
+      const retry = u.installed && u.latest ? apply('Try again') : '';
       return `<div class="update-bar"><div class="inner">
         <span class="msg"><b>Update failed.</b></span>
         <span class="ver">${esc(u.apply.message ?? 'see the service log')}</span>
-        <span class="actions"><a href="/diagnostics">Diagnostics</a></span>
+        <span class="actions"><a href="/diagnostics">Diagnostics</a>${retry}</span>
       </div></div>`;
     }
     const label =
@@ -782,7 +785,8 @@ export function updateBanner(u: UpdateState): string {
       <span class="msg"><span class="spin"></span> ${label}…</span>
       <span class="ver">${esc(u.apply.message ?? '')}</span>
     </div></div>
-    <script>(function(){var cur=${JSON.stringify(u.current)};setInterval(function(){
+    <script>(function(){var cur=${JSON.stringify(u.current)},start=Date.now();setInterval(function(){
+      if(Date.now()-start>600000){document.querySelector('.update-bar .ver').textContent='Taking longer than expected. Reload this page; details are in updater.log.';}
       fetch('/api/update',{cache:'no-store'}).then(function(r){return r.json();}).then(function(s){
         if(s.current!==cur||s.apply.phase==='idle'||s.apply.phase==='error'){location.reload();}
       }).catch(function(){});
@@ -793,7 +797,7 @@ export function updateBanner(u: UpdateState): string {
   const l = u.latest;
   const beta = l.prerelease ? ' <span class="pill spec">beta</span>' : '';
   const action = u.installed
-    ? `<form method="post" action="/api/update/apply"><button type="submit" class="linkbtn">Update &amp; restart</button></form>`
+    ? apply('Update &amp; restart')
     : `<span class="ver">Download it from the release page to update</span>`;
   return `<div class="update-bar"><div class="inner">
     <span class="msg"><b>PortalStone v${esc(l.version)}</b> is available${beta}</span>

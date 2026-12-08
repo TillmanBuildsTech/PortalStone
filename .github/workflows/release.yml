@@ -49,6 +49,7 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             echo "PORTALSTONE_VERSION=0.0.0-ci.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "version=0.0.0-ci.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node scripts/next-version.mjs "$GITHUB_REF_NAME" > next.env
@@ -79,8 +80,32 @@ jobs:
             dist/*.zip.sha256
           if-no-files-found: error
 
-  publish:
+  # The app only self-updates on Windows. Before anything is published, the very zip that would be
+  # published has to unpack there, install itself and stay up.
+  windows-smoke:
     needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm -w @portalstone/agent test -- updater update
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+          path: dist
+      - name: Install the packaged build over a stand-in service
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist/portalstone | Out-Null
+          tar -xf "dist/portalstone-$env:VERSION.zip" -C dist/portalstone
+          npm run smoke
+
+  publish:
+    needs: [build, windows-smoke]
     if: needs.build.outputs.publish == 'true' # never set for a pull request
     runs-on: ubuntu-latest
     permissions:

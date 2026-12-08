@@ -285,6 +285,14 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           }
           await readForm(req); // drain the body; the action carries no fields
           const result = await opts.update.apply();
+          // The banner's button is a plain form, so a browser goes back to the page it was on, where
+          // the banner now shows progress (or why nothing started) and reloads when it is done.
+          if (req.headers.accept?.includes('text/html')) {
+            const referer = req.headers.referer ?? '';
+            const from = URL.canParse(referer) ? new URL(referer) : null;
+            redirect(from ? from.pathname + from.search : '/');
+            return;
+          }
           status = result.ok ? 202 : 409;
           body = JSON.stringify(result, null, 2);
           type = 'application/json; charset=utf-8';
