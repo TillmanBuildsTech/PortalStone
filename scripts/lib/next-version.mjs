@@ -11,6 +11,24 @@
 const STABLE = /^(\d+)\.(\d+)\.(\d+)$/;
 
 /**
+ * Everything that goes into the two downloads. A master push that changes none of it since the last
+ * release publishes no beta. Add a path here when the build starts reading from somewhere new.
+ * package.json counts because it names the version and the dependencies.
+ */
+const DIST_INPUTS = [
+  /^addons\/PortalStone\//,
+  /^packages\/[^/]+\/(src\/|package\.json$|tsconfig\.json$)/,
+  /^scripts\/(build-release|package-addon|updater)\.mjs$/,
+  /^scripts\/lib\/(version|zip)\.mjs$/,
+  /^(package\.json|package-lock\.json|tsconfig\.base\.json)$/,
+];
+
+/** @param {string[]} paths repo-relative, forward slashes */
+export function affectsDist(paths) {
+  return paths.some((path) => DIST_INPUTS.some((input) => input.test(path)));
+}
+
+/**
  * @param {{ branch: string, packageVersion: string, tags: string[] }} input
  * @returns {{ version: string, prerelease: boolean, notesStartTag: string | null }}
  */
