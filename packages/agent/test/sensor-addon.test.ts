@@ -13,9 +13,9 @@ const luaparse = require('luaparse') as {
 type LuaNode = { type: string; [key: string]: unknown };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ADDON_DIR = resolve(HERE, '..', '..', '..', 'addons', 'PortalStoneSense');
-const LUA_PATH = join(ADDON_DIR, 'PortalStoneSense.lua');
-const TOC_PATH = join(ADDON_DIR, 'PortalStoneSense.toc');
+const ADDON_DIR = resolve(HERE, '..', '..', '..', 'addons', 'PortalStone');
+const LUA_PATH = join(ADDON_DIR, 'PortalStone.lua');
+const TOC_PATH = join(ADDON_DIR, 'PortalStone.toc');
 
 function walk(node: unknown, visit: (n: LuaNode) => void): void {
   if (Array.isArray(node)) {
@@ -34,13 +34,13 @@ function parse(): LuaNode {
   return luaparse.parse(readFileSync(LUA_PATH, 'utf8'), { luaVersion: '5.1', locations: false });
 }
 
-describe('PortalStoneSense addon', () => {
+describe('PortalStone addon', () => {
   it('ships a .toc that loads the Lua and declares exactly one SavedVariables global', () => {
     expect(existsSync(TOC_PATH)).toBe(true);
     const toc = readFileSync(TOC_PATH, 'utf8');
     expect(toc).toMatch(/^## Interface: \d+/m);
     expect(toc).toMatch(/^## SavedVariables: PortalStoneDB$/m);
-    expect(toc).toMatch(/^PortalStoneSense\.lua$/m);
+    expect(toc).toMatch(/^PortalStone\.lua$/m);
     // A .toc naming more than one global is a second file the app has to learn to read.
     const declared = [...toc.matchAll(/^## SavedVariables(?:PerCharacter)?: (.+)$/gm)].flatMap((m) =>
       m[1]!.split(',').map((s) => s.trim()),

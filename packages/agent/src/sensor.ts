@@ -1,7 +1,7 @@
 /**
  * Reading what our own addon writes.
  *
- * `addons/PortalStoneSense` exists because the combat log cannot answer four questions the app
+ * `addons/PortalStone` exists because the combat log cannot answer four questions the app
  * keeps being asked: what spec is this character, what gear were they wearing, what are their
  * professions, and which lockouts are spent. Everything here is a projection of that one
  * SavedVariables file — `PortalStoneDB` — onto those four answers.
@@ -16,7 +16,7 @@ import { listAddons, readAddon, type AddonFile } from './addons';
 import type { InstallInfo } from './discover';
 import type { Store } from './store';
 
-export const SENSOR_FILE = 'PortalStoneSense.lua';
+export const SENSOR_FILE = 'PortalStone.lua';
 export const SENSOR_GLOBAL = 'PortalStoneDB';
 
 export interface SensorTab {

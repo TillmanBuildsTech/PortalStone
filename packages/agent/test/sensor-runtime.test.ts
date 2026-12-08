@@ -13,7 +13,7 @@ import { LuaFactory, type LuaEngine } from 'wasmoon';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ADDON = readFileSync(resolve(HERE, '..', '..', '..', 'addons', 'PortalStoneSense', 'PortalStoneSense.lua'), 'utf8');
+const ADDON = readFileSync(resolve(HERE, '..', '..', '..', 'addons', 'PortalStone', 'PortalStone.lua'), 'utf8');
 
 /**
  * Just enough client. `now` is the clock the test advances; `logging` is the client's combat log
@@ -75,7 +75,7 @@ async function boot(saved: string | null = null): Promise<LuaEngine> {
   await lua.doString(CLIENT);
   await lua.doString(ADDON);
   if (saved !== null) await lua.doString(`PortalStoneDB = ${saved}`);
-  await lua.doString(`fire("ADDON_LOADED", "PortalStoneSense"); fire("PLAYER_ENTERING_WORLD", true, false)`);
+  await lua.doString(`fire("ADDON_LOADED", "PortalStone"); fire("PLAYER_ENTERING_WORLD", true, false)`);
   return lua;
 }
 
@@ -89,7 +89,7 @@ afterEach(() => {
   lua = null;
 });
 
-describe('PortalStoneSense at runtime', () => {
+describe('PortalStone at runtime', () => {
   it('writes into the SavedVariables table the client loaded, not the placeholder', async () => {
     await boot(`{ schema = 1, chars = { Dead = { meta = { name = "Dead", realm = "Realm A", updated = 1 } } } }`);
     await run('tick(3)');

@@ -35,7 +35,7 @@ combat logging — a durable opt-out that survives /reload and login, for when
 you want to run with logging fully off) and /psense log on (resume).
 --]]--------------------------------------------------------------------------
 
-local ADDON = "PortalStoneSense"
+local ADDON = "PortalStone"
 local SCHEMA = 2
 local HISTORY_MAX = 40
 

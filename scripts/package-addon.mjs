@@ -8,9 +8,9 @@
  * as a Windows service out of Program Files, the addon lives in the game's Interface\AddOns — so a
  * release ships them as two downloads. This builds the addon one:
  *
- *   dist/PortalStoneSense-<version>.zip         a single PortalStoneSense/ folder, the WoW layout a
- *                                               player drops straight into Interface\AddOns
- *   dist/PortalStoneSense-<version>.zip.sha256  checksum, same as the app bundle carries
+ *   dist/PortalStone-<version>.zip         a single PortalStone/ folder, the WoW layout a
+ *                                          player drops straight into Interface\AddOns
+ *   dist/PortalStone-<version>.zip.sha256  checksum, same as the app bundle carries
  *
  * The release version is stamped into the .toc's `## Version:` line so the in-game addon list shows
  * the same number as the download. Source stays untouched; only the copy in the zip is stamped. The
@@ -25,7 +25,7 @@ import { resolveVersion } from './lib/version.mjs';
 import { writeZip } from './lib/zip.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const addonName = 'PortalStoneSense';
+const addonName = 'PortalStone';
 const srcDir = join(root, 'addons', addonName);
 const distDir = join(root, 'dist');
 
@@ -39,7 +39,7 @@ if (!files.includes(tocName)) {
   process.exit(1);
 }
 
-// Build the zip entries in memory: a top-level PortalStoneSense/ folder, then each file under it.
+// Build the zip entries in memory: a top-level PortalStone/ folder, then each file under it.
 // The .toc is version-stamped on the way in; the file on disk is left as its placeholder.
 const entries = [{ name: `${addonName}/` }];
 for (const f of files) {

@@ -8,7 +8,7 @@ professions, no lockouts and no played time — 41 event types, checked against 
 abilities or a third-party addon's opinion about its own user.
 
 This addon closes that gap with one file we control. It writes `PortalStoneDB` to
-`WTF/Account/<account>/SavedVariables/PortalStoneSense.lua` on the game's own flush cadence
+`WTF/Account/<account>/SavedVariables/PortalStone.lua` on the game's own flush cadence
 (logout, `/reload`, exit), and `packages/agent/src/sensor.ts` projects it onto the sensor page and
 onto tracked series.
 
@@ -41,7 +41,7 @@ You still decide:
   back on by hand also clears a `/psense log off` opt-out. Anything played while it's off never
   reaches PortalStone.
 
-The installer copies two files into `Interface/AddOns/PortalStoneSense`. It never touches `WTF` —
+The installer copies two files into `Interface/AddOns/PortalStone`. It never touches `WTF` —
 SavedVariables belong to the game. The agent itself never writes to the game directory at all; only
 this explicit command does.
 

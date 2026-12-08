@@ -762,6 +762,15 @@ export class Store {
       this.db.prepare("UPDATE tracked_metric SET global_name = 'PortalStoneDB' WHERE global_name = 'PortalstoneDB'").run();
       this.setMeta('rename_portalstone_sensor', '1');
     }
+    // The sensor addon was shortened PortalStoneSense → PortalStone, so WoW now writes its
+    // SavedVariables to PortalStone.lua. Point existing series at the new file name (any case) so
+    // they continue once the addon is reinstalled, rather than being re-seeded as duplicates.
+    if (this.meta('rename_portalstone_sensor_short') === null) {
+      this.db
+        .prepare("UPDATE OR IGNORE tracked_metric SET addon_file = 'PortalStone.lua' WHERE lower(addon_file) = 'portalstonesense.lua'")
+        .run();
+      this.setMeta('rename_portalstone_sensor_short', '1');
+    }
   }
 
   /**
