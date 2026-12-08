@@ -26,6 +26,7 @@ import {
   type UpdateState,
 } from './update';
 import { Store } from './store';
+import { isReleaseVersion } from '../../core/src/version';
 import { parseMembers, sampleTracked } from './tracking';
 import { itemIdsIn, refreshItemNames } from './items';
 import { equippedItemIds, refreshDisplayIds } from './displayIds';
@@ -166,6 +167,9 @@ async function main(): Promise<void> {
   // service installer beside the bundle) is present only for a real install, which is the one case
   // "Update & restart" can actually act — a dev run falls back to notify-only.
   const channel = normalizeChannel(store.meta('update.channel'));
+  // Remember it, so a beta tester who updates to a stable build stays on beta. Not from a source run,
+  // which can share the installed app's database and has no channel of its own.
+  if (isReleaseVersion()) store.setMeta('update.channel', channel);
   const bundleDir = dirname(fileURLToPath(import.meta.url));
   const install = await readInstallContext(bundleDir);
   let updateState: UpdateState = initialState(channel, install !== null);

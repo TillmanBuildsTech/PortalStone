@@ -71,6 +71,12 @@ describe('pickLatest', () => {
 });
 
 describe('normalizeChannel', () => {
+  it('defaults a stable build to stable and a beta build to beta', () => {
+    expect(normalizeChannel(null, '0.1.0')).toBe('stable');
+    expect(normalizeChannel(null, '0.1.0-beta.4')).toBe('beta');
+    expect(normalizeChannel('beta', '0.1.0')).toBe('beta');
+  });
+
   it('defaults to beta and only accepts the two known channels', () => {
     expect(normalizeChannel(null)).toBe('beta');
     expect(normalizeChannel(undefined)).toBe('beta');

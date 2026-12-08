@@ -4,38 +4,50 @@ How a build gets a version, reaches GitHub, and then reaches the services alread
 people's machines. Three moving parts: a stamped version, a CI-published release, and the in-app
 updater.
 
-## Versioning
-
-The **git tag is the source of truth**. `scripts/build-release.mjs` resolves the version from
-`PORTALSTONE_VERSION` (CI sets this from the tag) → the nearest tag → `package.json` → `0.0.0-dev`,
-and bakes it into the bundle through an esbuild `define`. At run time `packages/core/src/version.ts`
-reads that constant, falling back to `0.0.0-dev` for a `tsx` dev run (which the updater treats as
-"running from source — never offer an update").
-
-Versions are [semver](https://semver.org). **Betas are prereleases**: a tag with a hyphen,
-`v0.1.0-beta.1`, is published as a GitHub prerelease; a plain `v0.1.0` is a full release.
-`compareSemver` in `version.ts` orders them correctly (`0.1.0-beta.2` < `0.1.0`).
-
 ## Cutting a release
 
-    npm run release -- 0.1.0-beta.1      # bump package.json, commit, tag v0.1.0-beta.1, push
-    npm run release -- 0.1.0-beta.1 --dry-run   # show what it would do
+Nothing is tagged by hand. Pushing to a branch publishes:
 
-Every pull request and push to `master` runs steps 1–4 and keeps the zips as a `downloads` artifact
-on the run, so a packaging break shows up before a tag does. Pushing a `v*` tag triggers the same
-workflow (`.github/workflows/release.yml`), which:
+| push to | publishes | marked |
+| --- | --- | --- |
+| `master` (including a merged PR) | `<next>-beta.<n>` | prerelease |
+| `release/<x.y.z>` | `x.y.z` | full release |
+
+**Beta:** merge to `master`.
+
+**Stable:** branch from the commit you want to ship, usually a beta you have tried, and push it:
+
+    git fetch origin
+    git push origin v0.1.0-beta.4^{commit}:refs/heads/release/0.1.0
+
+The branch name is the version. Each version is released once: a later push to the same branch fails
+at the version step. For a fix to a shipped version, branch `release/0.1.1` from `release/0.1.0`,
+commit the fix there and push, then bring the fix back to `master`.
+
+## What the workflow does
+
+`.github/workflows/release.yml`:
 
 1. runs `npm run typecheck` and `npm test` as a gate (which includes the addon's Lua syntax and
    runtime tests),
-2. builds with `PORTALSTONE_VERSION` set from the tag,
-3. zips the contents of `dist/portalstone/` into `portalstone-<version>.zip` (+ a `.sha256`),
-4. packages the addon separately into `PortalStone-addon-<version>.zip` (+ a `.sha256`) via
-   `npm run addon:package` (see below),
-5. publishes the GitHub Release — marked **prerelease** when the tag has a hyphen — with all four
-   assets attached and auto-generated notes.
+2. picks the version (`scripts/next-version.mjs`),
+3. builds, and zips the contents of `dist/portalstone/` into `portalstone-<version>.zip`
+   (+ a `.sha256`),
+4. packages the addon separately into `PortalStone-addon-<version>.zip` (+ a `.sha256`),
+5. publishes the GitHub Release, which creates the `v<version>` tag, with all four assets and
+   auto-generated notes.
 
-You can also tag by hand (`git tag v0.1.0 && git push --follow-tags`); the helper just keeps
-`package.json` in step and refuses a dirty tree. CI is the only thing that builds the artifact.
+Pull requests run steps 1, 3 and 4 and keep the zips as a `downloads` artifact on the run.
+
+## Versioning
+
+Versions are [semver](https://semver.org). The next beta is based on the `version` in `package.json`,
+moved past anything already released as stable: after `0.1.0` ships, betas become `0.1.1-beta.1`
+with nothing to edit. To head for `0.2.0` or `1.0.0` instead, set that in `package.json`.
+
+`scripts/build-release.mjs` bakes the version into the bundle through an esbuild `define`.
+`packages/core/src/version.ts` reads it, falling back to `0.0.0-dev` for a `tsx` run from source
+(which is never offered an update).
 
 ## The addon download
 
@@ -63,8 +75,8 @@ A running service checks the public releases API
 hours — anonymous, no identity attached. When a newer release exists on the user's **channel**, a
 banner appears under the header:
 
-- **beta** (default): offers prereleases *and* stable — a beta tester still gets a newer stable.
-- **stable**: offers full releases only.
+- **beta** (default for a beta build): offers prereleases *and* stable — a beta tester still gets a newer stable.
+- **stable** (default for a stable build): offers full releases only.
 
 The channel is remembered in the database (`meta` key `update.channel`) and switched from the
 **diagnostics** page, which also shows the installed version and a "check now" button.

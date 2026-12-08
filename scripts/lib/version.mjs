@@ -2,7 +2,7 @@
  * The release version, resolved the same way for every artifact a release ships (the app bundle and
  * the addon download), so they can never disagree.
  *
- * The git tag is the source of truth: CI sets PORTALSTONE_VERSION from the tag it is building. A
+ * CI sets PORTALSTONE_VERSION to the version it is about to publish (scripts/next-version.mjs). A
  * local build without that env falls back to the nearest tag, then to package.json, then to a dev
  * marker (which the updater treats as "running from source, never offer an update").
  */

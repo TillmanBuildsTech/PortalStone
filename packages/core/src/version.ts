@@ -1,9 +1,9 @@
 /**
  * The build's version, and the semver arithmetic the updater needs.
  *
- * The single source of truth is the git tag: the release build (scripts/build-release.mjs) resolves
- * it and stamps it into the bundle through an esbuild `define`, so a shipped `portalstone.mjs` knows
- * what it is. A `tsx` dev run has no define — the constant is undefined and we fall back to
+ * CI picks the version (scripts/next-version.mjs) and the release build (scripts/build-release.mjs)
+ * stamps it into the bundle through an esbuild `define`, so a shipped `portalstone.mjs` knows what it
+ * is. A `tsx` dev run has no define — the constant is undefined and we fall back to
  * `PORTALSTONE_VERSION` (set by hand or by CI) and finally to `0.0.0-dev`, which also marks "not a
  * real release, do not offer to update".
  *
