@@ -1,18 +1,22 @@
-name: release
+name: ci
 
-# Pushing a version tag publishes a GitHub Release. Betas are prereleases: a tag with a hyphen
-# (v0.1.0-beta.1) is marked prerelease, a plain v0.1.0 is a full release. The running service reads
-# these to offer the in-app "Update & restart".
+# Every pull request and push to master runs the tests and builds both downloads, so a broken package
+# step shows up before a tag does. Pushing a version tag also publishes them as a GitHub Release:
+# a tag with a hyphen (v0.1.0-beta.1) is marked prerelease, a plain v0.1.0 is a full release. The
+# running service reads these releases to offer the in-app "Update & restart".
 on:
+  pull_request:
   push:
+    branches:
+      - master
     tags:
       - 'v*'
 
 permissions:
-  contents: write # gh release create / upload needs to write the release
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,50 +32,52 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Resolve version from the tag
-        id: ver
+      - name: Resolve the version
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          if [[ "$TAG" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then VER="${GITHUB_REF_NAME#v}"; else VER="0.0.0-ci.$GITHUB_RUN_NUMBER"; fi
+          echo "PORTALSTONE_VERSION=$VER" >> "$GITHUB_ENV"
 
-      - name: Build the release bundle
-        run: npm run build
-        env:
-          PORTALSTONE_VERSION: ${{ steps.ver.outputs.version }}
-
-      - name: Package dist into a zip + checksum
+      - name: Package the app
         run: |
-          VER="${{ steps.ver.outputs.version }}"
-          ZIP="portalstone-$VER.zip"
+          npm run build
           # Zip the CONTENTS of dist/portalstone (files at the zip root), so the updater extracts
           # straight into the install folder.
-          ( cd dist/portalstone && zip -r "../../$ZIP" . )
-          sha256sum "$ZIP" | awk '{print $1}' > "$ZIP.sha256"
-          # Carry the names to the publish step. Env var names are case-sensitive: the publish step
-          # references $ZIP, so export it uppercase.
-          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          ZIP="portalstone-$PORTALSTONE_VERSION.zip"
+          ( cd dist/portalstone && zip -r "../$ZIP" . )
+          ( cd dist && sha256sum "$ZIP" | awk '{print $1}' > "$ZIP.sha256" )
 
-      - name: Package the addon as a separate download
-        run: |
-          # The addon is its own artifact: a PortalStoneSense/ folder the player drops into
-          # Interface\AddOns, with the release version stamped into its .toc.
-          npm run addon:package
-          VER="${{ steps.ver.outputs.version }}"
-          echo "ADDON_ZIP=dist/PortalStoneSense-$VER.zip" >> "$GITHUB_ENV"
+      - name: Package the addon
+        run: npm run addon:package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downloads
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create needs to write the release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+          path: dist
 
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          VER="${{ steps.ver.outputs.version }}"
-          TAG="${{ steps.ver.outputs.tag }}"
           PRE=""
-          if [[ "${{ steps.ver.outputs.prerelease }}" == "true" ]]; then PRE="--prerelease"; fi
-          gh release create "$TAG" \
-            "$ZIP" "$ZIP.sha256" \
-            "$ADDON_ZIP" "$ADDON_ZIP.sha256" \
-            --title "PortalStone $VER" \
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then PRE="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "PortalStone ${GITHUB_REF_NAME#v}" \
             --generate-notes \
+            --verify-tag \
             $PRE

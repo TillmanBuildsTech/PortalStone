@@ -87,9 +87,12 @@ await writeFile(
   join(outDir, 'portalstone.cmd'),
   [
     '@echo off',
-    'rem Run PortalStone from this folder. Arguments pass through, e.g. --once or --open.',
+    'rem Double-click to run PortalStone and open it in your browser.',
+    'rem Arguments replace that default and pass through, e.g. --once or --port 49000.',
     'setlocal',
-    'node "%~dp0portalstone.mjs" %*',
+    'if "%~1"=="" (node "%~dp0portalstone.mjs" --open) else (node "%~dp0portalstone.mjs" %*)',
+    'rem Keep the window open on a failure (no Node, no game found) so the message can be read.',
+    'if errorlevel 1 pause',
     '',
   ].join('\r\n'),
 );

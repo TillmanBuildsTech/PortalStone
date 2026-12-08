@@ -21,13 +21,15 @@ Versions are [semver](https://semver.org). **Betas are prereleases**: a tag with
     npm run release -- 0.1.0-beta.1      # bump package.json, commit, tag v0.1.0-beta.1, push
     npm run release -- 0.1.0-beta.1 --dry-run   # show what it would do
 
-Pushing the `v*` tag triggers `.github/workflows/release.yml` on GitHub Actions, which:
+Every pull request and push to `master` runs steps 1–4 and keeps the zips as a `downloads` artifact
+on the run, so a packaging break shows up before a tag does. Pushing a `v*` tag triggers the same
+workflow (`.github/workflows/release.yml`), which:
 
 1. runs `npm run typecheck` and `npm test` as a gate (which includes the addon's Lua syntax and
    runtime tests),
 2. builds with `PORTALSTONE_VERSION` set from the tag,
 3. zips the contents of `dist/portalstone/` into `portalstone-<version>.zip` (+ a `.sha256`),
-4. packages the addon separately into `PortalStone-<version>.zip` (+ a `.sha256`) via
+4. packages the addon separately into `PortalStone-addon-<version>.zip` (+ a `.sha256`) via
    `npm run addon:package` (see below),
 5. publishes the GitHub Release — marked **prerelease** when the tag has a hyphen — with all four
    assets attached and auto-generated notes.
@@ -41,7 +43,7 @@ The in-game addon (`PortalStone`) ships as its own release asset, because it ins
 the app never touches — the game's `Interface\AddOns`, not Program Files — and a player may want it
 without running the service, or vice versa.
 
-    npm run addon:package      # → dist/PortalStone-<version>.zip (+ .sha256)
+    npm run addon:package      # → dist/PortalStone-addon-<version>.zip (+ .sha256)
 
 The zip holds a single `PortalStone/` folder (the layout WoW expects) with the release version
 stamped into the `.toc`'s `## Version:` line, so the in-game addon list matches the download. The
@@ -70,7 +72,7 @@ The channel is remembered in the database (`meta` key `update.channel`) and swit
 ### One-click apply
 
 "Update & restart" works only for an installed service (the installer writes `install.json` beside
-the bundle; its absence means a dev run, which the banner tells you to update via the installer). On
+the bundle; its absence means a zip or dev run, which the banner points at the release page). On
 click the service, as LocalSystem:
 
 1. downloads `portalstone-<version>.zip` to `%ProgramData%\PortalStone\staging\<version>\`,

@@ -14,9 +14,10 @@ onto tracked series.
 
 ## Install
 
-```
-npm run addon:install          # copies into every flavor found, or use --install "<path>"
-```
+Download `PortalStone-addon-<version>.zip` from the
+[releases page](https://github.com/TillmanBuildsTech/PortalStone/releases) and unzip it into
+`World of Warcraft\_forever_\Interface\AddOns`, so that you have `AddOns\PortalStone\PortalStone.toc`.
+From a source checkout, `npm run addon:install` copies it in for you (`--install "<path>"` to choose).
 
 Then `/reload` in game (or log out and back in). `/psense write` forces a snapshot; `/psense` prints
 the current one and whether the combat log is on.
@@ -41,9 +42,8 @@ You still decide:
   back on by hand also clears a `/psense log off` opt-out. Anything played while it's off never
   reaches PortalStone.
 
-The installer copies two files into `Interface/AddOns/PortalStone`. It never touches `WTF` —
-SavedVariables belong to the game. The agent itself never writes to the game directory at all; only
-this explicit command does.
+Installing only adds files under `Interface/AddOns/PortalStone`. It never touches `WTF` —
+SavedVariables belong to the game. The PortalStone app never writes to the game directory.
 
 ## What it records
 

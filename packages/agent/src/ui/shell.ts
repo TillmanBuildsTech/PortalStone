@@ -794,7 +794,7 @@ export function updateBanner(u: UpdateState): string {
   const beta = l.prerelease ? ' <span class="pill spec">beta</span>' : '';
   const action = u.installed
     ? `<form method="post" action="/api/update/apply"><button type="submit" class="linkbtn">Update &amp; restart</button></form>`
-    : `<span class="ver">Run the installer to update</span>`;
+    : `<span class="ver">Download it from the release page to update</span>`;
   return `<div class="update-bar"><div class="inner">
     <span class="msg"><b>PortalStone v${esc(l.version)}</b> is available${beta}</span>
     <span class="ver">you're on v${esc(u.current)}</span>

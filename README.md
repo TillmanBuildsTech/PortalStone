@@ -1,78 +1,126 @@
 # PortalStone
 
-A local-first World of Warcraft performance tracker. It reads what the game already writes
-(combat logs and addon SavedVariables) on your machine, turns it into a queryable store, and shows
-you what a session actually cost you. Nothing leaves the machine unless you explicitly share a
-coarsened summary.
+**See what your World of Warcraft sessions actually looked like.** PortalStone reads the combat log
+and addon data the game already writes to your PC, keeps the history, and shows it in your browser.
+Your data stays on your computer: no account, no upload.
 
-Read `docs/TECHNICAL-PLAN.md` first. `SPEC-providers-and-capabilities.md` is the data-architecture
-contract; `privacy/` is the consent and contribution contract.
+PortalStone is in beta.
 
-## Layout
+## What you get
 
-    packages/core/            pure TypeScript: no filesystem watching, no SQLite, no HTTP
-      src/combatlog/          log reader, layout calibration, decoder, sessionisation
-      src/savedvars/          Lua table reader + property introspection (the base adapter)
-      src/testing/makeLog.ts  synthetic log generator (fixtures and benchmarks)
-      src/cli.ts              report / make
-    packages/agent/           the running app: discovery, SQLite store, incremental scan, local UI
-      src/discover.ts         read-only install / flavor / account finder
-      src/store.ts            schema, session replacement, tracked series (node:sqlite, no native deps)
-      src/scan.ts             incremental ingest loop
-      src/addons.ts           SavedVariables discovery, cached read, file states
-      src/tracking.ts         samples a chosen addon property into a time series
-      src/providers.ts        file -> expected capabilities registry
-      src/server.ts           routing; pages live in src/ui/pages
-      src/ui/assets/          dashboard builder script and grid skin (served as-is)
-      src/ui/dashboardData.ts dashboard metric catalog, card data and time windows
-    privacy/                  consent copy, payload schema, validator
-    wowlog.py, probe_sv.py    the prototype these replaced — kept as reference only
+| Page | What it shows |
+| --- | --- |
+| **Sessions** | Every play session: damage, healing, kills, deaths and a timeline of where you went |
+| **Runs** | Each dungeon, raid and battleground, with comparisons against your earlier runs |
+| **PvP** | Your battleground and player-versus-player record |
+| **People** | Who you have been playing with |
+| **Dashboards** | Your own views: drag, resize and choose the chart and time window |
+| **Tracked** | Values you follow over time, such as gold per character and across accounts |
+| **Addons** | What your installed addons have saved, with any number available to track |
+| **Sensor** | Each character's spec, gear, professions, lockouts and played time |
 
-## Status
+## What you need
 
-Phase 0 is done and the MVP loop is runnable: the parser is calibrated against real `_forever_`
-logs, and the agent ingests them into SQLite and serves a local UI. See `docs/MVP.md` for what the
-MVP is and how to test it, and `docs/SAVEDVARS.md` for how addon data is read and tracked.
+- Windows 10 or 11
+- World of Warcraft. PortalStone is built and tested against **WoW Forever** (`_forever_`).
+- [Node.js](https://nodejs.org) version 24 or newer
 
-    npm install
-    npm run mvp                  # scan, open http://127.0.0.1:48120, rescan every 60s
-    #   /          sessions       /session?id=  one session, timeline + runs
-    #   /run?id=   one run         /runs         every dungeon, raid and battleground
-    #   /dashboards  your own views: draggable, resizable, editable cards over
-    #                chosen data, chart type and time window (minutes → days)
-    #   /addons    installed addons and what they expose    /addon?f=  property browser
-    #   /tracked   properties you chose to track            /diagnostics
-    #              bag drops live as dashboard metrics (by zone, by player)
-    npm run scan                 # one pass, no server
-    npm run rebuild              # re-derive everything from raw logs (after a parser change)
+## Install
 
-    npm test                     # core + agent
-    npm run typecheck            # core + agent
+There are two downloads on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases).
+Take the newest version of each.
 
-    npm run build                # release build: dist/portalstone, runs on plain Node
-    npm run service:install      # install that build as a Windows service (admin; needs serv)
-                                 # see docs/SERVICE.md
+| Download | What it is |
+| --- | --- |
+| `portalstone-<version>.zip` | The app |
+| `PortalStone-addon-<version>.zip` | The in-game addon (recommended) |
 
-    # configuration (all optional)
-    #   PORTALSTONE_WOW_DIR        install folder, when discovery misses it
-    #   PORTALSTONE_ITEM_API       base URL where GET /{id} returns {"name": "…"}
-    #   PORTALSTONE_ITEM_NAMES     JSON file {"123": "Name"} of item names
-    #   PORTALSTONE_BNET_ID        Blizzard client id (official game-data API)
-    #   PORTALSTONE_BNET_SECRET    Blizzard client secret
-    #   PORTALSTONE_BNET_REGION    us (default), eu, kr, tw
+You do not need the "Source code" files.
 
-    cd packages/core
-    npx tsx src/cli.ts make   /tmp/big.txt --mb 500          # default: forever shape
-    npx tsx src/cli.ts report /tmp/big.txt
+### 1. The addon
 
-`--layout` selects the log shape to generate: `forever` (no infoGUID, 19-field unit block,
-block-anchored payload), `adv19`, `adv10`, `plain`, or `corrupt` (forces a calibration failure).
+The combat log has no record of your talents, gear, professions or gold. The addon saves those, and
+keeps combat logging switched on so you never lose a session.
 
-## Why the parser calibrates instead of hard-coding offsets
+1. Close the game.
+2. Unzip `PortalStone-addon-<version>.zip` into
+   `World of Warcraft\_forever_\Interface\AddOns`.
+3. Check that you now have `AddOns\PortalStone\PortalStone.toc`.
+4. Start the game and make sure **PortalStone Sensor** is ticked in the AddOns list.
 
-Field positions shift between log formats: with and without the infoGUID, with or without a
-mid-line stat block, and with the payload either last on the line (classic/retail) or after a
-19-field unit block followed by `nil` padding (`_forever_`). The reader therefore detects the
-header shape, locates the payload by the anchor that matches, verifies the choice against sampled
-damage events, and refuses to produce numbers when no candidate fits — reporting which candidates
-failed and why.
+Without the addon, type `/combatlog` in game each time you log in. Sessions still work; the Sensor
+page and per-character gold do not.
+
+### 2. The app
+
+1. Install Node.js 24 or newer.
+2. Unzip `portalstone-<version>.zip` into a folder you will keep, such as `Documents\PortalStone`.
+3. Double-click `portalstone.cmd`.
+
+Your browser opens at <http://127.0.0.1:48120>. Leave the black window open while you use
+PortalStone; close it to stop. It looks for new data every 60 seconds.
+
+## Everyday use
+
+Play as usual, then open the page. Combat results appear while you play. Character details such as
+gear and gold are written by the game only when you **log out, exit or type `/reload`**.
+
+### In-game commands
+
+| Command | What it does |
+| --- | --- |
+| `/psense` | Show the current character snapshot and whether logging is on |
+| `/psense write` | Take a snapshot now |
+| `/psense newlog` | Start a new combat log file, for example before a raid you want to upload |
+| `/psense log off` | Stop the addon keeping combat logging on |
+| `/psense log on` | Resume it |
+
+If you use another addon that only logs inside instances, such as AutoCombatLogger, turn it off.
+More detail is in the [addon guide](addons/PortalStone/README.md).
+
+### View it on your phone
+
+Open **Connect a phone**, tick **Serve to my local network** and scan the QR code. Your phone must
+be on the same network. While this is on, anyone on that network can open your dashboard and change
+it, so leave it off on shared or public Wi-Fi.
+
+## Updating
+
+PortalStone shows a banner when a new version is out.
+
+- **App:** close it, unzip the new version into a new folder and run `portalstone.cmd` from there.
+  Your history is stored separately and carries over.
+- **Addon:** close the game and unzip the new version over the old one.
+
+## Your data and privacy
+
+Your history is one file: `%LOCALAPPDATA%\PortalStone\portalstone.db`. Copy it to back it up.
+PortalStone never writes inside your game folder.
+
+It does use the internet for these things, none of which uploads your history:
+
+- Checking GitHub for a new version, at startup and every six hours.
+- Looking up the appearance of your equipped items on Wowhead (item numbers only), for the 3D model.
+- Loading the 3D model viewer from Wowhead's and public script servers when you open a model.
+- Fetching item names, only if you configure a source for them.
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| The window says Node is not recognized, or mentions `node:sqlite` | Install Node.js 24 or newer, then try again |
+| "No World of Warcraft install found" | Open a terminal, run `setx PORTALSTONE_WOW_DIR "D:\Games\World of Warcraft"` with your own game folder, then double-click `portalstone.cmd` again |
+| "Port already in use" | PortalStone is probably already running. Open <http://127.0.0.1:48120> |
+| No sessions | Check that combat logging was on while you played (`/psense`) |
+| Sensor page is empty | Check the addon is enabled, then `/reload` |
+| Numbers look wrong or a log failed | Open **Diagnostics** and include what it shows in a [bug report](https://github.com/TillmanBuildsTech/PortalStone/issues) |
+
+## Removing it
+
+Close the app and delete its folder, then delete `Interface\AddOns\PortalStone`. To erase your
+history too, delete `%LOCALAPPDATA%\PortalStone`.
+
+## For developers
+
+See [docs/DEVELOPING.md](docs/DEVELOPING.md). To run PortalStone as an always-on Windows service,
+see [docs/SERVICE.md](docs/SERVICE.md).

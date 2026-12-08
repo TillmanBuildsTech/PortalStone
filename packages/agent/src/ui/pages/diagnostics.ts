@@ -24,7 +24,7 @@ function updatesSection(u: NonNullable<Ctx['update']>): string {
   return section(
     'updates',
     `<ul class="plain">
-       <li>installed: <b>v${esc(u.current)}</b>${u.installed ? '' : ' <span class="sub">(dev run — update via the installer)</span>'}</li>
+       <li>installed: <b>v${esc(u.current)}</b>${u.installed ? '' : ' <span class="sub">(not a service install — download new versions from the release page)</span>'}</li>
        <li>channel: <b>${esc(u.channel)}</b> ${u.channel === 'beta' ? '(prereleases included)' : '(stable releases only)'}</li>
        <li>last checked: ${u.checkedAt ? ago(u.checkedAt) : 'not yet'}</li>
        <li>${status}</li>

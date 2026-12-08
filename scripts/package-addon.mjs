@@ -8,9 +8,9 @@
  * as a Windows service out of Program Files, the addon lives in the game's Interface\AddOns — so a
  * release ships them as two downloads. This builds the addon one:
  *
- *   dist/PortalStone-<version>.zip         a single PortalStone/ folder, the WoW layout a
+ *   dist/PortalStone-addon-<version>.zip         a single PortalStone/ folder, the WoW layout a
  *                                          player drops straight into Interface\AddOns
- *   dist/PortalStone-<version>.zip.sha256  checksum, same as the app bundle carries
+ *   dist/PortalStone-addon-<version>.zip.sha256  checksum, same as the app bundle carries
  *
  * The release version is stamped into the .toc's `## Version:` line so the in-game addon list shows
  * the same number as the download. Source stays untouched; only the copy in the zip is stamped. The
@@ -56,7 +56,8 @@ for (const f of files) {
 }
 
 await mkdir(distDir, { recursive: true });
-const zipName = `${addonName}-${version}.zip`;
+// "-addon" because the app's portalstone-<version>.zip differs only in case, which Windows ignores.
+const zipName = `${addonName}-addon-${version}.zip`;
 const zipPath = join(distDir, zipName);
 await rm(zipPath, { force: true });
 writeZip(zipPath, entries);
