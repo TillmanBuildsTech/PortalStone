@@ -105,6 +105,10 @@ async function main(): Promise<void> {
   }
   let last = { at: 0, entries: 0, errors: 0 };
 
+  // Why each tracked series last failed to sample, so a steady-state reason (an uninstalled addon, a
+  // deleted character) is logged once when it starts and once when it clears — not on every rescan.
+  const trackedReason = new Map<number, string>();
+
   const runScan = async (): Promise<void> => {
     const t0 = Date.now();
     const fresh = discover(extra);
@@ -125,8 +129,13 @@ async function main(): Promise<void> {
     const samples = sampleTracked(store, installs);
     for (const s of samples.filter((r) => r.recorded)) {
       console.log(`  tracked: ${s.metric.label} = ${s.value} (${s.instances} instance${s.instances === 1 ? '' : 's'})`);
+      trackedReason.delete(s.metric.id); // sampled now: a later failure is news again
     }
     for (const s of samples.filter((r) => !r.recorded && r.reason !== 'already stored for this flush')) {
+      // Stay quiet while the reason is unchanged from last scan: a dead series must not reprint every
+      // minute. A new or changed reason (and the first time one clears, above) still shows.
+      if (trackedReason.get(s.metric.id) === s.reason) continue;
+      trackedReason.set(s.metric.id, s.reason!);
       console.log(`  tracked: ${s.metric.label} not sampled — ${s.reason}`);
     }
     // Item names are optional and cached: this only asks for ids still unknown, a few per scan.
