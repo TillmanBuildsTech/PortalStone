@@ -399,7 +399,8 @@ local function snapshot(reason)
 end
 
 -- Gold changes far more often than anything else here, so it is written on its
--- own, straight into the character's existing entry.
+-- own, straight into the character's existing entry. Not at logout: WoW Forever
+-- answers GetMoney() with 0 by then, which would erase the real figure.
 local function recordMoney()
   local key = charKey()
   local char = key and DB.chars[key]
@@ -552,7 +553,6 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED") -- retail; harmless elsewhere
 frame:RegisterEvent("TIME_PLAYED_MSG")
 frame:RegisterEvent("PLAYER_MONEY")
-frame:RegisterEvent("PLAYER_LOGOUT")
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "ADDON_LOADED" then
@@ -583,11 +583,6 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "PLAYER_MONEY" then
     -- Before the first snapshot there is no entry yet: ask for one.
     if not recordMoney() then want("money", 1) end
-    return
-  end
-  if event == "PLAYER_LOGOUT" then
-    -- Last chance before the file is written; OnUpdate will not run again.
-    recordMoney()
     return
   end
   if event == "PLAYER_LEVEL_UP" then

@@ -193,14 +193,15 @@ describe('PortalStone at runtime', () => {
     expect(await get('PortalStoneDB.logDisabled')).toBeNull();
   });
 
-  it('saves gold as it changes and again at logout', async () => {
+  it('saves gold as it changes, and keeps it when the client reports 0 at logout', async () => {
     await boot();
     await run('money = 100; function GetMoney() return money end; tick(3)');
     expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(100);
     await run('money = 250; fire("PLAYER_MONEY")');
     expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(250);
-    await run('money = 900; fire("PLAYER_LOGOUT")');
-    expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(900);
+    // WoW Forever answers 0 while the character is being torn down.
+    await run('money = 0; fire("PLAYER_LOGOUT")');
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(250);
   });
 
   it('keys a Classic Forever character by first and last name', async () => {
