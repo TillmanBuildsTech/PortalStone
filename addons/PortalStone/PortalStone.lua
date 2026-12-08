@@ -91,6 +91,14 @@ local function playerName()
   return name
 end
 
+-- The client answers "" until it has loaded the zone, and in Lua "" is true.
+local function currentZone()
+  local zone = safe(GetRealZoneText)
+  if zone == nil or zone == "" then zone = safe(GetZoneText) end
+  if zone ~= "" then return zone end
+  return nil
+end
+
 local function identity()
   local name = playerName()
   if not name then return nil end
@@ -111,7 +119,7 @@ local function identity()
     faction = faction,
     guild = guild,
     level = safe(UnitLevel, "player"),
-    zone = safe(GetRealZoneText) or safe(GetZoneText),
+    zone = currentZone(),
   }
 end
 
@@ -427,6 +435,8 @@ local function snapshot(reason)
   local char = DB.chars[key]
   if type(char) ~= "table" then char = {}; DB.chars[key] = char end
 
+  -- Not loaded yet is not nowhere: keep the last zone the client did name.
+  if not id.zone and char.meta and char.meta.zone ~= "" then id.zone = char.meta.zone end
   char.meta = id
   char.meta.updated = time()
   char.schema = SCHEMA
@@ -471,6 +481,17 @@ local function recordMoney()
   if char.meta then char.meta.updated = time() end
   DB.updated = time()
   return true
+end
+
+-- Like gold, the zone is written on its own as it changes.
+local function recordZone()
+  local key = charKey()
+  local char = key and DB.chars[key]
+  local zone = currentZone()
+  if not char or not char.meta or not zone then return end
+  char.meta.zone = zone
+  char.meta.updated = time()
+  DB.updated = char.meta.updated
 end
 
 -- ------------------------------------------------------------------ events ---
@@ -614,6 +635,9 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED") -- retail; harmless elsewhere
 frame:RegisterEvent("TIME_PLAYED_MSG")
 frame:RegisterEvent("PLAYER_MONEY")
+frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+frame:RegisterEvent("ZONE_CHANGED")
+frame:RegisterEvent("ZONE_CHANGED_INDOORS")
 -- Newer clients refuse an event name they do not know, so these are tried.
 pcall(frame.RegisterEvent, frame, "TRAIT_CONFIG_UPDATED") -- talents on WoW Forever
 pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED") -- professions, which load late
@@ -642,6 +666,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if char and arg1 then
       char.played = { total = arg1, level = arg2 }
     end
+    -- This reply arrives a moment after a snapshot: a second chance at a zone
+    -- that was still loading, for a player who then stands still.
+    recordZone()
+    return
+  end
+  if event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
+    recordZone()
     return
   end
   if event == "PLAYER_MONEY" then
