@@ -20,12 +20,14 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { VERSION, compareSemver, isReleaseVersion } from '../../core/src/version';
+import { VERSION, compareSemver, isReleaseVersion, parseSemver } from '../../core/src/version';
 
 const execFileP = promisify(execFile);
 
 const REPO = 'TillmanBuildsTech/PortalStone';
-const RELEASES_URL = `https://api.github.com/repos/${REPO}/releases`;
+// 100, the API's maximum: every merge publishes a beta, and the default page of 30 could push the
+// newest stable release out of sight of the stable channel.
+const RELEASES_URL = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 
 export type Channel = 'beta' | 'stable';
 
@@ -70,8 +72,10 @@ export function initialState(channel: Channel, installed = false): UpdateState {
   return { current: VERSION, channel, installed, checkedAt: 0, latest: null, checkError: null, apply: { phase: 'idle' } };
 }
 
-export function normalizeChannel(raw: string | null | undefined): Channel {
-  return raw === 'stable' ? 'stable' : 'beta';
+/** The stored choice, or else the channel this build came from: a stable build stays on stable. */
+export function normalizeChannel(raw: string | null | undefined, current: string = VERSION): Channel {
+  if (raw === 'stable' || raw === 'beta') return raw;
+  return parseSemver(current)?.prerelease.length === 0 ? 'stable' : 'beta';
 }
 
 /** Read the install context from `install.json` beside the running bundle, or null if absent. */
