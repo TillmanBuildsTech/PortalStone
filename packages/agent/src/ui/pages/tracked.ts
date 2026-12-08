@@ -34,8 +34,8 @@ export function renderTracked(ctx: Ctx): string {
        ${metas(['nothing tracked yet'])}
        ${emptyState(
          'No properties are being tracked.',
-         `Open <a href="/addons">Addons</a>, pick the one that holds the value you care about — gold and
-          equipment live in BagBrother — and press <b>track</b> on the property.`,
+         `Open <a href="/addons">Addons</a>, pick the one that holds the value you care about — the PortalStone
+          addon tracks gold on its own, and equipment lives in BagBrother — and press <b>track</b> on the property.`,
        )}
        <div class="notice" style="margin-top:22px">
          Numbers are summed and charted; lists (equipment slots) are stored as members and diffed at each
@@ -92,7 +92,8 @@ export function renderTracked(ctx: Ctx): string {
       m.kind === 'set' || !latest || latest.instances <= 1 ? null : `sum of ${num(latest.instances)} values`,
     ]);
 
-    return `<section>${header}${meta}${instanceChoices(m, file, segments)}${
+    const copies = files.filter((f) => f.file.toLowerCase() === m.addon_file.toLowerCase());
+    return `<section>${header}${meta}${instanceChoices(m, copies, segments)}${
       m.kind === 'set' ? setBody(m, samples, names, details) : numberBody(m, samples)
     }</section>`;
   });
@@ -125,26 +126,27 @@ export function renderTracked(ctx: Ctx): string {
  * here they are, named. Tracking one creates a separate series — the existing sum keeps its
  * history, because a series that changes meaning mid-chart is worse than no chart.
  */
-function instanceChoices(m: TrackedMetricRow, file: AddonFile | undefined, segments: string[]): string {
-  if (m.entity || m.kind === 'set' || !file || !segments.includes('*')) return '';
-  const read = readAddon(file);
-  const global = read.globals.find((g) => g.name === m.global_name);
-  if (!global || !isTable(global.value)) return '';
+function instanceChoices(m: TrackedMetricRow, copies: AddonFile[], segments: string[]): string {
+  if (m.entity || m.kind === 'set' || !segments.includes('*')) return '';
   const rel = segments[0] === m.global_name ? segments.slice(1) : segments;
-  // Only entities this path really resolves to a number: a guild roster folded in beside the
-  // characters has nothing at `…["Origins*"].money`, and listing it would be a dead link.
-  const keys = entityOptions(global.value, rel).filter(
-    (key) => collectValues(global.value, pinEntity(rel, key)).length > 0,
-  );
-  if (keys.length === 0) return '';
-  const items = keys
-    .map((key) => {
-      const value = collectValues(global.value, pinEntity(rel, key))
+  // The sum covers every account's copy of the file, so the breakdown has to as well.
+  const rows = copies.flatMap((file) => {
+    const global = readAddon(file).globals.find((g) => g.name === m.global_name);
+    if (!global || !isTable(global.value)) return [];
+    const value = global.value;
+    // Only entities this path really resolves to a number: a guild roster folded in beside the
+    // characters has nothing at `…["Origins*"].money`, and listing it would be a dead link.
+    return entityOptions(value, rel).flatMap((key) => {
+      const own = collectValues(value, pinEntity(rel, key))
         .map(toNumber)
         .find((v): v is number => v !== null);
-      if (value === undefined) return '';
-      const shown = quantity(value, m.unit);
-      return `<li><span>${esc(key)}</span><b>${shown}</b>
+      return own === undefined ? [] : [{ file, key, own }];
+    });
+  });
+  if (rows.length === 0) return '';
+  const items = rows
+    .map(
+      ({ file, key, own }) => `<li><span>${esc(key)}</span><b>${quantity(own, m.unit)}</b>
         <form method="post" action="/track" style="display:inline">
           <input type="hidden" name="f" value="${esc(file.id)}">
           <input type="hidden" name="path" value="${esc(encodePath(segments))}">
@@ -153,11 +155,11 @@ function instanceChoices(m: TrackedMetricRow, file: AddonFile | undefined, segme
           <input type="hidden" name="kind" value="${esc(m.kind)}">
           <input type="hidden" name="entity" value="${esc(key)}">
           <button type="submit" class="linkbtn" title="Track this one on its own">Track</button>
-        </form></li>`;
-    })
+        </form></li>`,
+    )
     .join('');
   return `<div class="sub" style="margin:10px 0 0">
-      <b>this sum is ${keys.length} entities.</b> At the last flush, each was worth:
+      <b>this sum is ${rows.length} entities.</b> At the last flush, each was worth:
       <ul class="kv">${items}</ul>
       Each becomes its own series; this one keeps its history as the total.
     </div>`;

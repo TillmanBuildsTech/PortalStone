@@ -192,4 +192,25 @@ describe('PortalStone at runtime', () => {
     expect(await get('logging')).toBe(true);
     expect(await get('PortalStoneDB.logDisabled')).toBeNull();
   });
+
+  it('saves gold as it changes and again at logout', async () => {
+    await boot();
+    await run('money = 100; function GetMoney() return money end; tick(3)');
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(100);
+    await run('money = 250; fire("PLAYER_MONEY")');
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(250);
+    await run('money = 900; fire("PLAYER_LOGOUT")');
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(900);
+  });
+
+  it('keys a Classic Forever character by first and last name', async () => {
+    await boot();
+    await run(`
+      WOW_PROJECT_ID = 18
+      function UnitFullName() return "Dead", "Sadfatkid" end
+      function GetRealmName() return "" end
+      tick(3)
+    `);
+    expect(await get('PortalStoneDB.chars["Dead Sadfatkid"].meta.name')).toBe('Dead Sadfatkid');
+  });
 });

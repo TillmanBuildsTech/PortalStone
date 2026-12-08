@@ -368,6 +368,9 @@ const SEEDED: { path: string[]; label: (name: string) => string; unit: string }[
 /**
  * Seed (or re-enable) the tracked metrics for every character the sensor knows.
  *
+ * Gold also gets one unpinned series: every character on every account, summed. It counts only
+ * characters the addon has saved, so it grows as each one logs in for the first time.
+ *
  * Returns the labels it added, so a scan can print what appeared instead of doing it silently.
  * `addTrackedMetric` is idempotent, so this is safe to call after every scan: a character added
  * later gets their series the first scan after their first flush.
@@ -388,15 +391,20 @@ export function ensureSensorMetrics(store: Store, read: SensorRead): string[] {
         );
       const label = seed.label(char.meta.name);
       let existing = seriesFor(char.key);
-      // Schema 1 keyed a character by name alone; schema 2 adds the realm. When the addon moves a
-      // character to its new key, the series seeded under the old one is that character's history,
-      // so it follows the character — unless something still answers to the old key, or two
-      // characters now carry that name and the old series cannot say which one it was.
-      const movable =
-        char.key !== char.meta.name &&
-        !keys.has(char.meta.name) &&
-        read.chars.filter((c) => c.meta.name === char.meta.name).length === 1;
-      const legacy = movable ? seriesFor(char.meta.name) : undefined;
+      // Schema 1 keyed a character by name alone; schema 2 adds the realm, and Classic Forever
+      // names gained the surname. When the addon moves a character to its new key, the series
+      // seeded under an old one is that character's history, so it follows the character — unless
+      // something still answers to the old key, or two characters carry that name and the old
+      // series cannot say which one it was.
+      const first = firstName(char.meta.name);
+      const oldKey = [char.meta.name, first].find(
+        (old) =>
+          old !== char.key &&
+          !keys.has(old) &&
+          read.chars.filter((c) => c.meta.name === old || firstName(c.meta.name) === old).length === 1 &&
+          seriesFor(old),
+      );
+      const legacy = oldKey ? seriesFor(oldKey) : undefined;
       if (!existing && legacy) {
         store.repinTrackedMetric(legacy.id, char.key, label);
         existing = legacy;
@@ -412,5 +420,25 @@ export function ensureSensorMetrics(store: Store, read: SensorRead): string[] {
       if (!existing) added.push(label);
     }
   }
+  if (read.chars.some((c) => c.money !== null)) {
+    const path = ['chars', '*', 'money'];
+    const existing = store
+      .trackedMetrics()
+      .some((m) => m.addon_file === SENSOR_FILE && m.entity === null && m.path === JSON.stringify(path));
+    store.addTrackedMetric({
+      addonFile: SENSOR_FILE,
+      globalName: SENSOR_GLOBAL,
+      path,
+      label: TOTAL_GOLD_LABEL,
+      unit: 'copper',
+    });
+    if (!existing) added.push(TOTAL_GOLD_LABEL);
+  }
   return added;
+}
+
+const TOTAL_GOLD_LABEL = 'Gold · all characters';
+
+function firstName(name: string): string {
+  return name.split(' ')[0]!;
 }

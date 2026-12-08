@@ -58,7 +58,7 @@ this explicit command does.
 | `lockouts` | saved instances with id, difficulty, reset, locked/extended | never logged |
 | `played` | total and at-level seconds, from `TIME_PLAYED_MSG` | never logged |
 | `xp` | level, current, max, rested | never logged |
-| `money` | copper | BagBrother has this; ours is one less dependency |
+| `money` | copper | Saved on every change and at logout; the app charts it per character and as a total across accounts |
 | `group` | party/raid members with class, level and assigned role | the log has names and guids, not roles |
 
 ## Design rules
