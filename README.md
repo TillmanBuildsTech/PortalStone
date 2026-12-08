@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/portalstone-lockup.svg">
+  <img alt="PortalStone" src="assets/brand/portalstone-lockup-light.svg" height="56">
+</picture>
+
 # PortalStone
 
 A local-first World of Warcraft performance tracker. It reads what the game already writes
