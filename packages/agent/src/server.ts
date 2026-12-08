@@ -947,7 +947,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           }
           const form = await readForm(req);
           const id = Number(form.get('id'));
-          if (Number.isInteger(id) && id > 0) store.removeTrackedMetric(id);
+          if (Number.isInteger(id) && id > 0) store.stopTrackedMetric(id);
           res.writeHead(303, { location: '/tracked', 'cache-control': 'no-store' });
           res.end();
           return;

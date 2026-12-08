@@ -80,7 +80,7 @@ export function renderTracked(ctx: Ctx): string {
         <span style="margin-left:auto">
           <form method="post" action="/untrack" style="display:inline">
             <input type="hidden" name="id" value="${m.id}">
-            <button type="submit" class="linkbtn" title="Stop tracking this property">Stop</button>
+            <button type="submit" class="linkbtn" title="Stop tracking this property. Its history is kept.">Stop</button>
           </form>
         </span>
       </h2>`;
@@ -112,7 +112,7 @@ export function renderTracked(ctx: Ctx): string {
        Samples are keyed by the moment the game wrote the file, so re-scanning cannot duplicate a point.
        To get a new point mid-session, <span class="mono">/reload</span> in game; otherwise each login and
        logout adds one. Equipment is a set of slot → item, so the page shows what changed per slot, not a
-       single number.
+       single number. <b>Stop</b> keeps a series' history: track the same property again to resume it.
      </div>`,
     { active: 'tracked', refresh: 60, ctx },
   );
@@ -149,7 +149,7 @@ function instanceChoices(m: TrackedMetricRow, copies: AddonFile[], segments: str
       ({ file, key, own }) => `<li><span>${esc(key)}</span><b>${quantity(own, m.unit)}</b>
         <form method="post" action="/track" style="display:inline">
           <input type="hidden" name="f" value="${esc(file.id)}">
-          <input type="hidden" name="path" value="${esc(encodePath(segments))}">
+          <input type="hidden" name="path" value="${esc(encodePath([m.global_name, ...rel]))}">
           <input type="hidden" name="label" value="${esc(`${m.label} · ${key}`)}">
           <input type="hidden" name="unit" value="${esc(m.unit)}">
           <input type="hidden" name="kind" value="${esc(m.kind)}">

@@ -366,13 +366,13 @@ const SEEDED: { path: string[]; label: (name: string) => string; unit: string }[
 ];
 
 /**
- * Seed (or re-enable) the tracked metrics for every character the sensor knows.
+ * Seed the tracked metrics for every character the sensor knows. A stopped one stays stopped.
  *
  * Gold also gets one unpinned series: every character on every account, summed. It counts only
  * characters the addon has saved, so it grows as each one logs in for the first time.
  *
  * Returns the labels it added, so a scan can print what appeared instead of doing it silently.
- * `addTrackedMetric` is idempotent, so this is safe to call after every scan: a character added
+ * Only missing series are added, so this is safe to call after every scan: a character added
  * later gets their series the first scan after their first flush.
  */
 export function ensureSensorMetrics(store: Store, read: SensorRead): string[] {
@@ -382,13 +382,7 @@ export function ensureSensorMetrics(store: Store, read: SensorRead): string[] {
   for (const char of read.chars) {
     for (const seed of SEEDED) {
       const seriesFor = (entity: string) =>
-        store.trackedMetrics().find(
-          (m) =>
-            m.addon_file === SENSOR_FILE &&
-            m.entity === entity &&
-            m.global_name === SENSOR_GLOBAL &&
-            m.path === JSON.stringify(seed.path),
-        );
+        store.findTrackedMetric({ addonFile: SENSOR_FILE, globalName: SENSOR_GLOBAL, path: seed.path, entity });
       const label = seed.label(char.meta.name);
       let existing = seriesFor(char.key);
       // Schema 1 keyed a character by name alone; schema 2 adds the realm, and Classic Forever
@@ -409,30 +403,26 @@ export function ensureSensorMetrics(store: Store, read: SensorRead): string[] {
         store.repinTrackedMetric(legacy.id, char.key, label);
         existing = legacy;
       }
-      store.addTrackedMetric({
-        addonFile: SENSOR_FILE,
-        globalName: SENSOR_GLOBAL,
-        path: seed.path,
-        label,
-        unit: seed.unit,
-        entity: char.key,
-      });
-      if (!existing) added.push(label);
+      // A series that already exists is left alone: re-adding it would undo the user's Stop.
+      if (!existing) {
+        store.addTrackedMetric({
+          addonFile: SENSOR_FILE,
+          globalName: SENSOR_GLOBAL,
+          path: seed.path,
+          label,
+          unit: seed.unit,
+          entity: char.key,
+        });
+        added.push(label);
+      }
     }
   }
   if (read.chars.some((c) => c.money !== null)) {
-    const path = ['chars', '*', 'money'];
-    const existing = store
-      .trackedMetrics()
-      .some((m) => m.addon_file === SENSOR_FILE && m.entity === null && m.path === JSON.stringify(path));
-    store.addTrackedMetric({
-      addonFile: SENSOR_FILE,
-      globalName: SENSOR_GLOBAL,
-      path,
-      label: TOTAL_GOLD_LABEL,
-      unit: 'copper',
-    });
-    if (!existing) added.push(TOTAL_GOLD_LABEL);
+    const total = { addonFile: SENSOR_FILE, globalName: SENSOR_GLOBAL, path: ['chars', '*', 'money'] };
+    if (!store.findTrackedMetric(total)) {
+      store.addTrackedMetric({ ...total, label: TOTAL_GOLD_LABEL, unit: 'copper' });
+      added.push(TOTAL_GOLD_LABEL);
+    }
   }
   return added;
 }
