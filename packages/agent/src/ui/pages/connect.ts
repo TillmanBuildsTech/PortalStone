@@ -1,10 +1,10 @@
 /**
  * The connect page: a QR code a phone can scan to open this same UI from the couch.
  *
- * It only does anything once LAN serving is on (`--lan`): the server is bound to 127.0.0.1 by
- * default, so a phone has nothing to reach and the page says how to turn it on instead. When it is
- * on, the QR points at this machine's LAN address and the page lists any alternates, because a
- * machine can sit on more than one network and only the phone knows which one it shares.
+ * A checkbox turns LAN serving on and off. Off (the default), the server is bound to 127.0.0.1 and
+ * a phone has nothing to reach; on, the listener is re-bound to the LAN, the QR points at this
+ * machine's address, and any alternates are listed, because a machine can sit on more than one
+ * network and only the phone knows which one it shares.
  */
 import { esc } from '../format';
 import { emptyState, metas, page, section } from '../shell';
@@ -26,9 +26,24 @@ function qrCard(url: string): string {
     box-shadow:0 10px 30px -12px rgba(0,0,0,.7),inset 0 0 0 1px rgba(0,0,0,.08)">${qrSvg(url)}</div>`;
 }
 
+/**
+ * The on/off switch. A checkbox that submits on change (no page-wide script needed), with a plain
+ * submit button for the scriptless case, posting to /api/lan.
+ */
+function toggle(enabled: boolean): string {
+  return `<form method="post" action="/api/lan" style="margin:14px 0 2px">
+    <label style="display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:var(--ink-strong)">
+      <input type="checkbox" name="lan" value="on"${enabled ? ' checked' : ''}
+        onchange="this.form.submit()" style="width:17px;height:17px;accent-color:var(--accent);cursor:pointer">
+      Serve to my local network${enabled ? '' : ' <span class="pill">off</span>'}</label>
+    <noscript> <button type="submit" class="linkbtn" style="margin-left:10px">Apply</button></noscript>
+  </form>`;
+}
+
 export function renderConnect(ctx: Ctx, info: ConnectInfo): string {
   const head = `<h1>Connect a phone</h1>
-    ${metas(['scan to open this dashboard on another device on your network'])}`;
+    ${metas(['scan to open this dashboard on another device on your network'])}
+    ${toggle(info.lan)}`;
 
   if (!info.lan) {
     return page(
@@ -36,11 +51,7 @@ export function renderConnect(ctx: Ctx, info: ConnectInfo): string {
       `${head}
       ${emptyState(
         `LAN access is off, so this stays private to this computer — nothing is reachable from your
-         phone yet. Turn it on and a QR code appears here.`,
-        `<div class="sub" style="margin-top:10px">Dev run: add <span class="mono">--lan</span>
-          (e.g. <span class="mono">npm run mvp -- --lan</span>).<br>
-          Installed service: reinstall with it —
-          <span class="mono">npm run service:install -- --lan</span>.</div>`,
+         phone yet. Tick the box above and a QR code appears here.`,
       )}
       <div class="notice warn" style="margin-top:18px">With LAN access on, anyone on the same network
         can open this dashboard. It is still never reachable from the internet, and nothing is sent

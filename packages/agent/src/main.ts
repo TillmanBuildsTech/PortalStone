@@ -14,7 +14,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discover, type InstallInfo } from './discover';
 import { scan } from './scan';
-import { listening, startServer, type UpdateController } from './server';
+import type { Server } from 'node:http';
+import { listening, rebindServer, startServer, type LanController, type UpdateController } from './server';
 import {
   applyUpdate,
   checkForUpdate,
@@ -78,8 +79,6 @@ async function main(): Promise<void> {
   const once = flag('once');
   const shouldOpen = flag('open') || flag('mvp');
   let force = flag('rebuild');
-  const lan = flag('lan');
-  const lanHosts = lan ? lanAddresses() : [];
   const port = Number(arg('port', '48120'));
   const dbPath = arg('db', defaultDbPath()) ?? defaultDbPath();
   const installArg = arg('install');
@@ -193,11 +192,37 @@ async function main(): Promise<void> {
     },
   };
 
+  // LAN serving is a persisted toggle (the /connect checkbox), bound at startup and re-bound live
+  // when flipped. A stored choice wins; --lan is only the default the first time, before any toggle.
+  const storedLan = store.meta('lan.enabled');
+  const lanState: { enabled: boolean; addresses: string[] } = {
+    enabled: storedLan === '1' ? true : storedLan === '0' ? false : flag('lan'),
+    addresses: [],
+  };
+  lanState.addresses = lanState.enabled ? lanAddresses() : [];
+  let server: Server | null = null;
+  const lanController: LanController = {
+    state: () => lanState,
+    setEnabled: async (on) => {
+      store.setMeta('lan.enabled', on ? '1' : '0');
+      lanState.enabled = on;
+      lanState.addresses = on ? lanAddresses() : [];
+      if (!server) return;
+      await rebindServer(server, port, on);
+      const primary = primaryLanAddress(lanState.addresses);
+      console.log(
+        on
+          ? `LAN serving on — http://${primary ?? '127.0.0.1'}:${port}/ (phone: http://127.0.0.1:${port}/connect)`
+          : 'LAN serving off — bound to 127.0.0.1 only',
+      );
+    },
+  };
+
   // Claim the port before scanning: a second agent should stop here, not after writing a full scan
   // into the database the first one is using.
-  const server = once
+  server = once
     ? null
-    : startServer(store, installs, { port, dbPath, installs, lastScan: () => last, update: updateController, lan, lanHosts });
+    : startServer(store, installs, { port, dbPath, installs, lastScan: () => last, update: updateController, lan: lanController });
   if (server) {
     try {
       await listening(server, port);
@@ -222,14 +247,16 @@ async function main(): Promise<void> {
 
   const url = `http://127.0.0.1:${port}/`;
   console.log(`\nInterface: ${url}`);
-  if (lan) {
-    const primary = primaryLanAddress(lanHosts);
+  if (lanState.enabled) {
+    const primary = primaryLanAddress(lanState.addresses);
     if (primary) {
       console.log(`LAN:       http://${primary}:${port}/  (phone: open ${url}connect for a QR code)`);
-      for (const addr of lanHosts.filter((a) => a !== primary)) console.log(`           http://${addr}:${port}/`);
+      for (const addr of lanState.addresses.filter((a) => a !== primary)) console.log(`           http://${addr}:${port}/`);
     } else {
-      console.log('LAN:       --lan is on, but this machine has no network address right now.');
+      console.log('LAN:       on, but this machine has no network address right now.');
     }
+  } else {
+    console.log(`LAN:       off — open ${url}connect to turn it on and get a QR code for your phone`);
   }
   console.log(`Database:  ${dbPath}`);
   console.log('Rescanning every 60s. Ctrl+C to stop.\n');

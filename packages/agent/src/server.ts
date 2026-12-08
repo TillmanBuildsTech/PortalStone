@@ -59,16 +59,25 @@ export interface UpdateController {
   recheck: () => Promise<void>;
 }
 
+/**
+ * LAN serving, as the server sees it. main.ts owns the listener and the persisted choice; the
+ * server reads the state (to pick the Host allowlist and render /connect) and relays the toggle.
+ * When off, the socket is bound to 127.0.0.1 — the port is not listening on the LAN at all, not
+ * merely refusing LAN requests — so `addresses` is empty and only localhost is allowed.
+ */
+export interface LanController {
+  state: () => { enabled: boolean; addresses: string[] };
+  /** persist the choice and rebind the listener (0.0.0.0 when on, 127.0.0.1 when off) */
+  setEnabled: (on: boolean) => Promise<void>;
+}
+
 export interface ServerOptions {
   port: number;
   dbPath: string;
   installs: InstallInfo[];
   lastScan: () => LastScan;
   update: UpdateController;
-  /** serve to the LAN, not just this machine — binds 0.0.0.0 and allows `lanHosts` as Host */
-  lan?: boolean;
-  /** this machine's LAN IPv4 addresses, consulted only when `lan` is on */
-  lanHosts?: string[];
+  lan: LanController;
 }
 
 /** Form bodies are tiny (a path and a unit); anything bigger is not a form this app sends. */
@@ -214,9 +223,10 @@ export function refuseRequest(
 }
 
 export function startServer(store: Store, installs: InstallInfo[], opts: ServerOptions): Server {
-  const lanHosts = opts.lan ? (opts.lanHosts ?? []) : [];
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const refused = refuseRequest(req, opts.port, lanHosts);
+    // Read live each request: the LAN toggle can flip (and rebind the listener) at any time, and
+    // the allowlist must track it — empty when off, this machine's LAN IPs when on.
+    const refused = refuseRequest(req, opts.port, opts.lan.state().addresses);
     if (refused) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       res.end(`Forbidden: ${refused}\n`);
@@ -969,9 +979,32 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           } else body = html;
           break;
         }
-        case '/connect':
-          body = renderConnect(ctx, { lan: opts.lan ?? false, addresses: lanHosts, port: opts.port });
+        case '/connect': {
+          const lanNow = opts.lan.state();
+          body = renderConnect(ctx, { lan: lanNow.enabled, addresses: lanNow.addresses, port: opts.port });
           break;
+        }
+
+        case '/api/lan': {
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to change LAN access.</p>', { active: 'connect' });
+            break;
+          }
+          const form = await readForm(req);
+          const on = form.get('lan') === 'on';
+          // Answer first, then flip: setEnabled rebinds the listener and drops open connections —
+          // this one included — so doing it inline would cut the reply off mid-flight. The browser
+          // follows the redirect to /connect on the (possibly re-bound) listener a moment later.
+          res.writeHead(303, { location: '/connect', 'cache-control': 'no-store' });
+          res.end();
+          res.on('finish', () => {
+            setImmediate(() => {
+              void opts.lan.setEnabled(on).catch((err) => console.error('lan toggle failed:', err));
+            });
+          });
+          return;
+        }
         case '/diagnostics':
           body = renderDiagnostics(ctx);
           break;
@@ -1025,8 +1058,22 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
     res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
     res.end(body);
   });
-  server.listen(opts.port, opts.lan ? '0.0.0.0' : '127.0.0.1');
+  server.listen(opts.port, opts.lan.state().enabled ? '0.0.0.0' : '127.0.0.1');
   return server;
+}
+
+/**
+ * Move the listener between the LAN (0.0.0.0) and this machine alone (127.0.0.1) without losing the
+ * request handler or the port. The same net.Server can be closed and re-listened; open keep-alive
+ * sockets are dropped so close() finishes promptly rather than waiting for idle browsers.
+ */
+export async function rebindServer(server: Server, port: number, enabled: boolean): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    server.close((err) => (err ? reject(err) : resolve()));
+    server.closeAllConnections?.();
+  });
+  server.listen(port, enabled ? '0.0.0.0' : '127.0.0.1');
+  await listening(server, port);
 }
 
 /**
