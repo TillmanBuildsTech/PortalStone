@@ -23,8 +23,7 @@ Rules this file follows, because the app depends on them:
   * It never writes while the player is in combat (talent and equipment events
     fire there, and poking the API mid-fight is noise). A snapshot is deferred to
     the next out-of-combat tick instead of dropped. Money is the exception: it
-    is one cheap read, and it is also taken at logout so the saved balance is
-    the real one.
+    is one cheap read, saved on every change.
   * It is push, not poll: the game flushes SavedVariables on logout and /reload,
     which is exactly the cadence PortalStone samples at.
   * `history` keeps the last HISTORY_MAX spec observations, because a respec
@@ -96,8 +95,8 @@ local function identity()
   local name = playerName()
   if not name then return nil end
   local _, class = UnitClass("player")
-  -- UnitRace's second return is the locale-independent token ("Scourge", "NightElf"); that is what
-  -- a 3D model viewer keys on, and it is what has always been stored as `race`.
+  -- UnitRace's second return is the locale-independent token ("Scourge", "NightElf"), and it is what
+  -- has always been stored as `race`.
   local _, race = UnitRace("player")
   local faction = safe(UnitFactionGroup, "player")
   local guild = safe(GetGuildInfo, "player")
@@ -107,8 +106,7 @@ local function identity()
     guid = safe(UnitGUID, "player"), -- retail only; the log carries the guid anyway
     class = class,
     race = race,
-    -- UnitSex is 1 unknown / 2 male / 3 female. Stored raw; a model viewer needs it to pick the
-    -- body, and the log never carries it.
+    -- UnitSex is 1 unknown / 2 male / 3 female. Stored raw; the log never carries it.
     sex = safe(UnitSex, "player"),
     faction = faction,
     guild = guild,
@@ -123,6 +121,46 @@ end
 -- answer, so the string is 0/31/20 and the spec name is the tab with the most
 -- points. Retail has GetSpecialization and named trees; when that exists it
 -- wins, and the tabs are still recorded because a benchmark wants the build.
+--
+-- WoW Forever has the same three trees but none of the talent tab functions:
+-- they are node groups inside the class's one trait tree.
+
+local function classicTrees()
+  local out = {}
+  for i = 1, safe(GetNumTalentTabs) or 0 do
+    local name, _, spent = safe(GetTalentTabInfo, i)
+    if name then out[#out + 1] = { name = name, points = spent or 0 } end
+  end
+  return out
+end
+
+local function traitTrees()
+  if not (C_Traits and C_ClassTalents) then return {} end
+  local config = safe(C_ClassTalents.GetActiveConfigID)
+  if not config then return {} end
+  local info = safe(C_Traits.GetConfigInfo, config)
+  local tree = info and info.treeIDs and info.treeIDs[1]
+  if not tree then return {} end
+  local groups = safe(C_Traits.GetGroupDisplayInfoByTreeID, tree)
+  if type(groups) ~= "table" then return {} end
+  table.sort(groups, function(a, b) return (a.orderIndex or 0) < (b.orderIndex or 0) end)
+
+  local ids = {}
+  for i = 1, #groups do ids[i] = groups[i].groupID end
+  local spent = {}
+  -- Matched by id: the answer is not promised in the order asked.
+  for _, group in ipairs(safe(C_Traits.GetGroupCurrencyInfo, config, ids) or {}) do
+    local currency = group.currencyInfos and group.currencyInfos[1]
+    if currency then spent[group.traitNodeGroupID] = currency.spent end
+  end
+
+  local out = {}
+  for i = 1, #groups do
+    local name = groups[i].displayName
+    if name then out[#out + 1] = { name = name, points = spent[groups[i].groupID] or 0 } end
+  end
+  return out
+end
 
 local function specSnapshot()
   local spec = { updated = time() }
@@ -139,29 +177,22 @@ local function specSnapshot()
   end
 
   -- Talent trees, which every classic-flavoured client has.
-  local tabs = safe(GetNumTalentTabs)
-  local points = 0
-  local best, bestPoints = nil, -1
-  if tabs and tabs > 0 then
-    spec.tabs = {}
-    for i = 1, tabs do
-      local name, _, spent = safe(GetTalentTabInfo, i)
-      spent = spent or 0
-      if name then
-        spec.tabs[#spec.tabs + 1] = { name = name, points = spent }
-        points = points + spent
-        if spent > bestPoints then best, bestPoints = name, spent end
-      end
+  local trees = classicTrees()
+  if #trees == 0 then trees = traitTrees() end
+  if #trees > 0 then
+    local parts, points = {}, 0
+    local best, bestPoints = nil, 0
+    for i, tree in ipairs(trees) do
+      parts[i] = tostring(tree.points)
+      points = points + tree.points
+      if tree.points > bestPoints then best, bestPoints = tree.name, tree.points end
     end
-    if #spec.tabs > 0 then
-      local parts = {}
-      for i = 1, #spec.tabs do parts[i] = tostring(spec.tabs[i].points or 0) end
-      spec.build = table.concat(parts, "/")
-      spec.points = points
-      spec.tab = best
-      -- Retail already answered with a real spec name; only fall back when it did not.
-      if not spec.name then spec.name = best end
-    end
+    spec.tabs = trees
+    spec.build = table.concat(parts, "/")
+    spec.points = points
+    spec.tab = best
+    -- Retail already answered with a real spec name; only fall back when it did not.
+    if not spec.name then spec.name = best end
   end
 
   -- Dual spec / talent groups: which one is active matters as much as the build.
@@ -216,6 +247,10 @@ local function statsSnapshot()
   s.armor = safe(UnitArmor, "player")
   s.health = safe(UnitHealthMax, "player")
   s.mana = safe(UnitManaMax, "player")
+  if not s.mana then
+    local mana = safe(UnitPowerMax, "player", 0) -- 0 = mana, and 0 for classes without it
+    if mana and mana > 0 then s.mana = mana end
+  end
   s.attackPower = safe(UnitAttackPower, "player")
   s.rangedAttackPower = safe(UnitRangedAttackPower, "player")
   s.spellBonusHealing = safe(GetSpellBonusHealing)
@@ -240,12 +275,13 @@ local function gearSnapshot()
   for slot = 0, 19 do
     local link = safe(GetInventoryItemLink, "player", slot)
     if link then
-      local name, _, quality, ilvl = safe(GetItemInfo, link)
+      local name, _, quality, ilvl = safe(C_Item and C_Item.GetItemInfo or GetItemInfo, link)
       local id = tonumber(string.match(link, "item:(%d+)"))
       if id then
         g.slots[slot] = { id = id, ilvl = ilvl, quality = quality, name = name }
         equipped = equipped + 1
-        if ilvl then
+        -- A shirt (4) or tabard (19) is item level 1 and says nothing about gear.
+        if ilvl and slot ~= 4 and slot ~= 19 then
           sum = sum + ilvl
           rated = rated + 1
         end
@@ -253,10 +289,9 @@ local function gearSnapshot()
     end
   end
   -- Keep the snapshot whenever anything is equipped, even if the client has not cached item info
-  -- yet (GetItemInfo returns nil for a short while right after login). The item *ids* are what a
-  -- model viewer and a transmog view need, and they are available from the link immediately; item
-  -- level is an average that can fill in on a later flush. Discarding everything for a missing
-  -- ilvl threw away the ids too.
+  -- yet (GetItemInfo returns nil for a short while right after login). The item *ids* are available
+  -- from the link immediately; item level is an average that can fill in on a later flush.
+  -- Discarding everything for a missing ilvl threw away the ids too.
   if equipped == 0 then return nil end
   g.ilvl = rated > 0 and math.floor(sum / rated + 0.5) or nil
   g.equipped = equipped
@@ -265,9 +300,26 @@ end
 
 -- ------------------------------------------------------------ professions ---
 
+-- Clients without the skill list (WoW Forever, retail) answer with up to five
+-- profession indexes, with nil in the place of each one not learned.
+local function learnedProfessions()
+  local a, b, c, d, e = safe(GetProfessions)
+  local indexes = { a, b, c, d, e }
+  local out = {}
+  for i = 1, 5 do
+    if indexes[i] then
+      local name, _, rank, maxRank, _, _, _, modifier = safe(GetProfessionInfo, indexes[i])
+      if name and maxRank and maxRank > 0 and (rank or 0) > 0 then
+        out[#out + 1] = { name = name, skill = rank, max = maxRank, modifier = modifier }
+      end
+    end
+  end
+  return orNil(out)
+end
+
 local function professionsSnapshot()
   local lines = safe(GetNumSkillLines)
-  if not lines then return nil end
+  if not lines then return learnedProfessions() end
   local out = {}
   for i = 1, lines do
     local name, header, _, rank, _, modifier, maxRank = safe(GetSkillLineInfo, i)
@@ -313,6 +365,15 @@ local function groupSnapshot()
   local raid = safe(GetNumRaidMembers) or 0
   local prefix, count = "party", party
   if raid > 0 then prefix, count = "raid", raid end
+  -- Newer clients count the whole group, the player included.
+  local members = safe(GetNumGroupMembers)
+  if members then
+    if safe(IsInRaid) then
+      prefix, count = "raid", members
+    else
+      prefix, count = "party", math.max(members - 1, 0)
+    end
+  end
   if count == 0 then return nil end
   local out = {}
   for i = 1, count do
@@ -553,6 +614,9 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED") -- retail; harmless elsewhere
 frame:RegisterEvent("TIME_PLAYED_MSG")
 frame:RegisterEvent("PLAYER_MONEY")
+-- Newer clients refuse an event name they do not know, so these are tried.
+pcall(frame.RegisterEvent, frame, "TRAIT_CONFIG_UPDATED") -- talents on WoW Forever
+pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED") -- professions, which load late
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "ADDON_LOADED" then
@@ -593,6 +657,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     event == "PLAYER_TALENT_UPDATE"
     or event == "CHARACTER_POINTS_CHANGED"
     or event == "PLAYER_SPECIALIZATION_CHANGED"
+    or event == "TRAIT_CONFIG_UPDATED"
   then
     -- A talent event is the one that matters for spec history: write promptly.
     want("talent", 0.5)
