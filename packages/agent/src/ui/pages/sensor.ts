@@ -101,10 +101,7 @@ function characterSection(c: SensorCharacter, showAccount: boolean): string {
       ${card('played', c.played?.total === null || !c.played ? '—' : dur(c.played.total), c.played?.atLevel ? `${dur(c.played.atLevel)} at level` : undefined)}
       ${card('gold', c.money === null ? '—' : quantity(c.money, 'copper'))}
       ${card('zone', esc(c.meta.zone ?? '—'), c.meta.guild ? esc(c.meta.guild) : undefined)}
-    </div>
-    <div class="sub" style="margin-top:12px"><a href="/model?who=${encodeURIComponent(c.key)}&amp;acct=${encodeURIComponent(
-      c.account,
-    )}">View 3D model →</a></div>`,
+    </div>`,
     c.meta.updatedMs ? `observed ${when(c.meta.updatedMs, 0)} · SavedVariables flush, not live` : undefined,
   );
 
@@ -174,11 +171,11 @@ function characterSection(c: SensorCharacter, showAccount: boolean): string {
           ['slot', 'item', 'ilvl'],
           c.gear.slots.map(
             (s) =>
-              `<tr><td class="l">${slotName(s.slot)}</td><td>${esc(s.name ?? String(s.id ?? '—'))}</td><td>${num(s.ilvl ?? 0)}</td></tr>`,
+              `<tr><td class="l">${slotName(s.slot)}</td><td>${itemLink(s)}</td><td>${s.ilvl === null ? '—' : num(s.ilvl)}</td></tr>`,
           ),
           { left: [0, 1] },
         ),
-        'item ids are what benchmarks need; names are what the client had cached',
+        'names link to Wowhead; an item shown as a number was not named by the game at the last flush',
       )
     : '';
 
@@ -215,6 +212,18 @@ function characterSection(c: SensorCharacter, showAccount: boolean): string {
     : '';
 
   return `${top}${specSection}${statsSection}${professions}${gear}${lockouts}${group}`;
+}
+
+/** The game's own item quality colours, indexed by quality: poor through legendary. */
+const QUALITY_COLORS = ['#9d9d9d', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000'];
+
+/** Wowhead's WoW Forever database: its Classic one does not have the items Forever added. */
+function itemLink(s: { id: number | null; name: string | null; quality: number | null }): string {
+  if (s.id === null) return esc(s.name ?? '—');
+  const color = s.quality === null ? undefined : QUALITY_COLORS[s.quality];
+  return `<a href="https://www.wowhead.com/forever/item=${s.id}" target="_blank" rel="noreferrer"${
+    color ? ` style="color:${color}"` : ''
+  }>${esc(s.name ?? `#${s.id}`)}</a>`;
 }
 
 /** Local card markup: the shell's `cards()` takes a plain value, these carry inline markup. */

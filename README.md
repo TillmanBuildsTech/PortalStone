@@ -105,9 +105,9 @@ PortalStone never writes inside your game folder.
 It does use the internet for these things, none of which uploads your history:
 
 - Checking GitHub for a new version, at startup and every six hours.
-- Looking up the appearance of your equipped items on Wowhead (item numbers only), for the 3D model.
-- Loading the 3D model viewer from Wowhead's and public script servers when you open a model.
 - Fetching item names, only if you configure a source for them.
+
+Item names on the Sensor page link to Wowhead, which opens only when you click one.
 
 ## Troubleshooting
 

@@ -25,7 +25,6 @@ import { renderPeople, renderPerson } from './ui/pages/people';
 import { renderDiagnostics } from './ui/pages/diagnostics';
 import { renderAddons } from './ui/pages/addons';
 import { renderSensor } from './ui/pages/sensor';
-import { renderModel } from './ui/pages/model';
 import { renderAddon, decodePath } from './ui/pages/addon';
 import { renderTracked } from './ui/pages/tracked';
 import { renderConnect } from './ui/pages/connect';
@@ -864,9 +863,6 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           break;
         case '/sensor':
           body = renderSensor(ctx);
-          break;
-        case '/model':
-          body = await renderModel(ctx, { who: url.searchParams.get('who'), acct: url.searchParams.get('acct') });
           break;
 
         case '/tracked':
