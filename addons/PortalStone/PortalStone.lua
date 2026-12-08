@@ -22,7 +22,9 @@ Rules this file follows, because the app depends on them:
     addon that stops writing data. A number that cannot be read is simply absent.
   * It never writes while the player is in combat (talent and equipment events
     fire there, and poking the API mid-fight is noise). A snapshot is deferred to
-    the next out-of-combat tick instead of dropped.
+    the next out-of-combat tick instead of dropped. Money is the exception: it
+    is one cheap read, and it is also taken at logout so the saved balance is
+    the real one.
   * It is push, not poll: the game flushes SavedVariables on logout and /reload,
     which is exactly the cadence PortalStone samples at.
   * `history` keeps the last HISTORY_MAX spec observations, because a respec
@@ -35,7 +37,9 @@ combat logging — a durable opt-out that survives /reload and login, for when
 you want to run with logging fully off) and /psense log on (resume).
 --]]--------------------------------------------------------------------------
 
-local ADDON = "PortalStone"
+-- The client passes the folder name in. A hardcoded name that drifts from the
+-- folder (it did, in a rename) means ADDON_LOADED never matches and nothing is saved.
+local ADDON = ... or "PortalStone"
 local SCHEMA = 2
 local HISTORY_MAX = 40
 
@@ -77,8 +81,19 @@ end
 
 -- --------------------------------------------------------------- identity ---
 
-local function identity()
+-- Classic Forever (project 18) gives characters a first and last name, and
+-- UnitName returns only the first. Two characters sharing one would overwrite
+-- each other. Elsewhere UnitFullName's second return is the realm, not a surname.
+local function playerName()
   local name = UnitName("player")
+  if not name or WOW_PROJECT_ID ~= 18 then return name end
+  local first, surname = safe(UnitFullName, "player")
+  if first and type(surname) == "string" and surname ~= "" then return first .. " " .. surname end
+  return name
+end
+
+local function identity()
+  local name = playerName()
   if not name then return nil end
   local _, class = UnitClass("player")
   -- UnitRace's second return is the locale-independent token ("Scourge", "NightElf"); that is what
@@ -323,7 +338,7 @@ end
 -- alone, so two characters with one name on two realms of the same account
 -- wrote over each other's history. A client with no realm API keeps the name.
 local function charKey()
-  local name = UnitName("player")
+  local name = playerName()
   if not name then return nil end
   local realm = safe(GetRealmName)
   if type(realm) == "string" and realm ~= "" then return name .. "-" .. realm end
@@ -381,6 +396,19 @@ local function snapshot(reason)
   -- Played time only arrives as an event; ask on every snapshot and let the
   -- handler fill it in a moment later.
   if type(RequestTimePlayed) == "function" then pcall(RequestTimePlayed) end
+end
+
+-- Gold changes far more often than anything else here, so it is written on its
+-- own, straight into the character's existing entry.
+local function recordMoney()
+  local key = charKey()
+  local char = key and DB.chars[key]
+  local money = safe(GetMoney)
+  if not char or not money then return false end
+  char.money = money
+  if char.meta then char.meta.updated = time() end
+  DB.updated = time()
+  return true
 end
 
 -- ------------------------------------------------------------------ events ---
@@ -523,6 +551,8 @@ frame:RegisterEvent("CHARACTER_POINTS_CHANGED")
 frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED") -- retail; harmless elsewhere
 frame:RegisterEvent("TIME_PLAYED_MSG")
+frame:RegisterEvent("PLAYER_MONEY")
+frame:RegisterEvent("PLAYER_LOGOUT")
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "ADDON_LOADED" then
@@ -548,6 +578,16 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if char and arg1 then
       char.played = { total = arg1, level = arg2 }
     end
+    return
+  end
+  if event == "PLAYER_MONEY" then
+    -- Before the first snapshot there is no entry yet: ask for one.
+    if not recordMoney() then want("money", 1) end
+    return
+  end
+  if event == "PLAYER_LOGOUT" then
+    -- Last chance before the file is written; OnUpdate will not run again.
+    recordMoney()
     return
   end
   if event == "PLAYER_LEVEL_UP" then

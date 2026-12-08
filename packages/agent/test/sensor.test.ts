@@ -200,11 +200,14 @@ describe('ensureSensorMetrics', () => {
       'Played · Dead Sadfatkid',
       'XP · Dead Sadfatkid',
       'Gold · Dead Sadfatkid',
+      'Gold · all characters',
     ]);
     const metrics = s.trackedMetrics();
     expect(metrics.map((m) => m.label)).toEqual(seeded);
     // Pinned to the character: two characters' item level must never be summed into one line.
-    expect(metrics.every((m) => m.entity === 'Dead Sadfatkid')).toBe(true);
+    // The one exception is the gold total, which is a sum by design.
+    expect(metrics.slice(0, 4).every((m) => m.entity === 'Dead Sadfatkid')).toBe(true);
+    expect(metrics[4]!.entity).toBeNull();
     expect(metrics.every((m) => m.addon_file === SENSOR_FILE)).toBe(true);
   });
 
@@ -214,7 +217,7 @@ describe('ensureSensorMetrics', () => {
     ensureSensorMetrics(s, readSensor(install));
     const again = ensureSensorMetrics(s, readSensor(install));
     expect(again).toEqual([]);
-    expect(s.trackedMetrics()).toHaveLength(4);
+    expect(s.trackedMetrics()).toHaveLength(5);
   });
 
   it('seeds nothing when the addon is not there', () => {

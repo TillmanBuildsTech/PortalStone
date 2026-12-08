@@ -320,6 +320,39 @@ describe('sensor keys with the realm in them', () => {
   });
 });
 
+describe('gold from the sensor', () => {
+  const wallet = (name: string, money: number): string =>
+    `PortalStoneDB = {
+["chars"] = {
+["${name}"] = { ["meta"] = { ["name"] = "${name}" }, ["money"] = ${money} },
+},
+}
+`;
+  const account = (name: string, char: string, money: number) => ({
+    name,
+    files: { 'PortalStone.lua': { body: wallet(char, money), mtimeMs: T } },
+  });
+
+  it('keeps a series per character and a total across every account', () => {
+    const s = store();
+    const installs = install([account('ACC_A', 'Dead Sadfatkid', 700), account('ACC_B', 'Mixup Downstairs', 42)]);
+    ensureSensorMetrics(s, readSensor(installs));
+    sampleTracked(s, installs);
+    const latest = (label: string) => s.samples(s.trackedMetrics().find((m) => m.label === label)!.id, 10).at(-1)!.value;
+    expect(latest('Gold · Dead Sadfatkid')).toBe(700);
+    expect(latest('Gold · Mixup Downstairs')).toBe(42);
+    expect(latest('Gold · all characters')).toBe(742);
+  });
+
+  it('carries a first-name series over to the full name', () => {
+    const s = store();
+    ensureSensorMetrics(s, readSensor(install([account('ACC_A', 'Mixup', 10)])));
+    const old = s.trackedMetrics().find((m) => m.label === 'Gold · Mixup')!;
+    ensureSensorMetrics(s, readSensor(install([account('ACC_A', 'Mixup Downstairs', 20)])));
+    expect(s.trackedMetric(old.id)!.entity).toBe('Mixup Downstairs');
+  });
+});
+
 describe('joining the sensor to the log by guid', () => {
   it('matches the guid even when the names disagree outright', () => {
     // This server's log says `Dead-Sadfatkid-PvP-US`; the client's UnitName says `Dead`.
