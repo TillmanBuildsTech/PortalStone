@@ -190,7 +190,7 @@ describe('tracking a property', () => {
     expect(store.trackedMetrics()[0]!.label).toBe('gold');
   });
 
-  it('stops tracking without leaving orphan samples', () => {
+  it('stops tracking but keeps the history for a later resume', () => {
     const installs = writeBagBrother([1000, 0], 1_700_000_000_000);
     const id = store.addTrackedMetric({
       addonFile: 'BagBrother.lua',
@@ -200,11 +200,20 @@ describe('tracking a property', () => {
       unit: 'copper',
     });
     sampleTracked(store, installs);
-    store.removeTrackedMetric(id);
+    store.stopTrackedMetric(id);
     expect(store.trackedMetrics()).toEqual([]);
-    expect(store.samples(id)).toEqual([]);
-    const left = store.db.prepare('SELECT COUNT(*) c FROM tracked_sample').get() as { c: number };
-    expect(left.c).toBe(0);
+    expect(store.samples(id)).toHaveLength(1);
+
+    // Tracking it again is the same series, with its history.
+    const again = store.addTrackedMetric({
+      addonFile: 'BagBrother.lua',
+      globalName: 'BrotherBags',
+      path: MONEY,
+      label: 'money',
+      unit: 'copper',
+    });
+    expect(again).toBe(id);
+    expect(store.trackedMetrics()).toHaveLength(1);
   });
 });
 

@@ -220,6 +220,26 @@ describe('ensureSensorMetrics', () => {
     expect(s.trackedMetrics()).toHaveLength(5);
   });
 
+  it('leaves a stopped series stopped, and resumes it from the browser path', () => {
+    const s = store();
+    const install = [installWith(SENSOR_FILE, SENSOR)];
+    ensureSensorMetrics(s, readSensor(install));
+    const total = s.trackedMetrics().find((m) => m.label === 'Gold · all characters')!;
+    s.stopTrackedMetric(total.id);
+    expect(ensureSensorMetrics(s, readSensor(install))).toEqual([]);
+    expect(s.trackedMetrics()).toHaveLength(4);
+
+    // The property browser sends the path with the global's name on the front.
+    const resumed = s.addTrackedMetric({
+      addonFile: SENSOR_FILE,
+      globalName: 'PortalStoneDB',
+      path: ['PortalStoneDB', 'chars', '*', 'money'],
+      label: 'Gold',
+      unit: 'copper',
+    });
+    expect(resumed).toBe(total.id);
+  });
+
   it('seeds nothing when the addon is not there', () => {
     const s = store();
     expect(ensureSensorMetrics(s, readSensor([]))).toEqual([]);

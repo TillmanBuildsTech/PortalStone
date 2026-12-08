@@ -1632,6 +1632,27 @@ export class Store {
     return this.db.prepare('SELECT * FROM tracked_metric WHERE id = ?').get(id) as unknown as TrackedMetricRow | undefined;
   }
 
+  /**
+   * The series for a property, stopped ones included. A stored path may or may not start with the
+   * global's name (seeded series omit it, the property browser includes it): both are one property.
+   */
+  findTrackedMetric(m: {
+    addonFile: string;
+    globalName: string;
+    path: string[];
+    entity?: string | null;
+  }): TrackedMetricRow | undefined {
+    const other = m.path[0] === m.globalName ? m.path.slice(1) : [m.globalName, ...m.path];
+    const find = this.db.prepare(
+      'SELECT * FROM tracked_metric WHERE addon_file = ? AND global_name = ? AND path = ? AND entity IS ?',
+    );
+    for (const path of [m.path, other]) {
+      const row = find.get(m.addonFile, m.globalName, JSON.stringify(path), m.entity || null);
+      if (row) return row as unknown as TrackedMetricRow;
+    }
+    return undefined;
+  }
+
   /** Track a property. Tracking one twice re-enables it rather than duplicating the series. */
   addTrackedMetric(m: {
     addonFile: string;
@@ -1646,9 +1667,7 @@ export class Store {
     const pathJson = JSON.stringify(m.path);
     const kind = m.kind === 'set' ? 'set' : 'number';
     const entity = m.entity && m.entity.length > 0 ? m.entity : null;
-    const existing = this.db
-      .prepare('SELECT id FROM tracked_metric WHERE addon_file = ? AND path = ? AND entity IS ?')
-      .get(m.addonFile, pathJson, entity) as { id: number } | undefined;
+    const existing = this.findTrackedMetric({ ...m, entity });
     if (existing) {
       this.db
         .prepare('UPDATE tracked_metric SET enabled = 1, label = ?, unit = ?, kind = ? WHERE id = ?')
@@ -1672,16 +1691,12 @@ export class Store {
     this.db.prepare('UPDATE tracked_metric SET entity = ?, label = ? WHERE id = ?').run(entity, label, id);
   }
 
-  removeTrackedMetric(id: number): void {
-    this.db.exec('BEGIN');
-    try {
-      this.db.prepare('DELETE FROM tracked_sample WHERE metric_id = ?').run(id);
-      this.db.prepare('DELETE FROM tracked_metric WHERE id = ?').run(id);
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+  /**
+   * Stop sampling a series and hide it, keeping its samples: tracking the same property again
+   * picks the history back up. Switching a value from one addon to another must not cost it.
+   */
+  stopTrackedMetric(id: number): void {
+    this.db.prepare('UPDATE tracked_metric SET enabled = 0 WHERE id = ?').run(id);
   }
 
   /** One observation per flush. Returns false when this flush is already stored. */
