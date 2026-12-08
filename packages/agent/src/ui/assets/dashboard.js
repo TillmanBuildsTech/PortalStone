@@ -25,15 +25,25 @@
       gridEl,
     );
 
-    // A phone gets one card per row and a read-only grid: dragging a 12-column layout with a thumb
-    // is not a thing anyone wants, and a layout changed at one column must never be saved over the
-    // real one.
-    const narrow = window.matchMedia('(max-width: 760px)').matches;
-    if (narrow) {
-      grid.column(1, 'list');
-      grid.setStatic(true);
-      gridEl.classList.add('is-narrow');
-    }
+    // When the grid has too little room for cards to sit side by side (a phone, a tablet, a narrow
+    // window, or a laptop once the sidebar takes its share), it becomes one card per row and
+    // read-only: a chart a third of a small screen wide is unreadable, dragging a 12-column layout
+    // in one column means nothing, and a layout changed at one column must never be saved over the
+    // real one. Measured on the grid itself, not the window, and re-checked as it resizes; going
+    // back to 12 columns restores the saved layout, since nothing could move while stacked.
+    const STACK_BELOW = 900;
+    let narrow = false;
+    const fit = () => {
+      const want = gridEl.clientWidth < STACK_BELOW;
+      if (want === narrow) return;
+      narrow = want;
+      grid.column(narrow ? 1 : 12, narrow ? 'list' : 'none');
+      grid.setStatic(narrow);
+      document.body.classList.toggle('dash-stacked', narrow);
+    };
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(gridEl);
+    else window.addEventListener('resize', fit);
 
     let timer = null;
     const setStatus = (text, bad = false) => {

@@ -126,10 +126,10 @@
   .card-form-layout { grid-template-columns: 1fr; }
 }
 
-/* Phones: one card per row, read-only (see dashboard.js), so the drag handle and resize hint go. */
+/* Stacked (see dashboard.js): one card per row and read-only, so the drag handle and hint go. */
+.dash-stacked .dash-hd .grab, .dash-stacked #dash-status { display: none; }
+.dash-stacked .dash-hd { flex-wrap: wrap; row-gap: 6px; }
+.dash-stacked .dash-hd .t { flex: 1 1 auto; }
 @media (max-width: 760px) {
-  .dash-hd .grab, #dash-status { display: none; }
-  .dash-hd { flex-wrap: wrap; row-gap: 6px; }
-  .dash-hd .t { flex: 1 1 auto; }
   .dash-hd .dash-tools .linkbtn { padding: 4px 10px; font-size: 12px; }
 }
