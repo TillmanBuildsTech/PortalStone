@@ -13,21 +13,19 @@
  *   1. run the new build's self-check against a copy of the user's database
  *   2. back up the database and the install folder
  *   3. copy the new files over the old, the entry point last
- *   4. end the service process that launched us (exit code 1, which serv answers with a restart)
+ *   4. end the app that launched us; PortalStone.exe (or serv, on older installs) starts it again
  *   5. wait for the new version to answer, steadily. If it does not, put the old files back and
  *      restart again.
  *
- * It never relies on `serv` being on PATH (the service runs as LocalSystem, which does not see a
- * per-user winget install) and never renames the install folder, which is a live working directory.
- * serv does not kill a service's descendants when the service exits by itself, which is what lets
- * this process outlive the restart in step 4 and judge the result.
+ * It never calls `serv` and never renames the install folder, which is a live working directory.
+ * Neither supervisor kills the app's descendants when the app exits, which is what lets this process
+ * outlive the restart in step 4 and judge the result.
  *
  * There is no dev tooling here: a release carries plain node and this file.
  */
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -49,8 +47,19 @@ const target = arg('target');
 const from = arg('from');
 /** Set by an app that notices this process exiting and shows the failure itself. */
 const stayOnFailure = process.argv.includes('--stay-on-failure');
-const programData = process.env.ProgramData ?? 'C:\\ProgramData';
-const dataDir = join(programData, 'PortalStone');
+
+/** What setup recorded about this install. */
+function readInstall() {
+  try {
+    return JSON.parse(readFileSync(join(target, 'install.json'), 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return {};
+  }
+}
+
+const installed = target ? readInstall() : {};
+// Older service installs recorded no data folder.
+const dataDir = installed.data || join(process.env.ProgramData ?? 'C:\\ProgramData', 'PortalStone');
 const logFile = join(dataDir, 'logs', 'updater.log');
 const resultFile = join(dataDir, 'update-result.json');
 const ENTRY = 'portalstone.mjs';
@@ -98,16 +107,33 @@ function backupDatabase(db) {
   }
 }
 
+function filesIn(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)));
+}
+
+/**
+ * Keep a copy of every installed file the new build replaces, and only those: the folder also holds
+ * the launcher and the Node.js running this, which are in use and could not be written back.
+ */
+function backup(build, dest) {
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  for (const file of filesIn(build)) {
+    if (!existsSync(join(target, file))) continue;
+    mkdirSync(dirname(join(dest, file)), { recursive: true });
+    copyFileSync(join(target, file), join(dest, file));
+  }
+}
+
 /**
  * Copy a build's files into place one at a time, each replaced in a single rename, the entry point
  * last: an interruption leaves a whole old or a whole new program, never half of one. Files the build
  * does not ship (service.yaml, install.json) are left alone.
  */
 async function place(source, dest) {
-  const files = readdirSync(source, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(source, join(entry.parentPath, entry.name)))
-    .sort((a, b) => Number(a === ENTRY) - Number(b === ENTRY));
+  const files = filesIn(source).sort((a, b) => Number(a === ENTRY) - Number(b === ENTRY));
   for (const file of files) {
     const to = join(dest, file);
     mkdirSync(dirname(to), { recursive: true });
@@ -153,8 +179,8 @@ async function healthy(port, version) {
 }
 
 /**
- * Make the service run what is now on disk. A build that is hung has to be ended; one that exited
- * cleanly left the service stopped and has to be started. A crash loop needs neither.
+ * Make the supervisor run what is now on disk. A build that is hung has to be ended. On an older
+ * service install, one that exited cleanly also left the service stopped, so start it.
  */
 function restartRestored() {
   if (process.platform !== 'win32') return;
@@ -190,12 +216,7 @@ function abort(version, reason) {
 
 async function main() {
   log(`updating ${target} from ${from}`);
-  let installed = {};
-  try {
-    installed = JSON.parse(readFileSync(join(target, 'install.json'), 'utf8'));
-  } catch {
-    log('no readable install.json; using defaults');
-  }
+  if (!installed.port) log('no readable install.json; using defaults');
   const port = Number(installed.port) || 48120;
   const db = installed.db || null;
 
@@ -220,8 +241,7 @@ async function main() {
   const bak = `${from}.bak`;
   try {
     if (db && existsSync(db)) backupDatabase(db);
-    rmSync(bak, { recursive: true, force: true });
-    cpSync(target, bak, { recursive: true });
+    backup(from, bak);
   } catch (err) {
     return abort(version, `Could not make a backup (${err.message}).`);
   }

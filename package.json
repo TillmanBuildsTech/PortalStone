@@ -11,6 +11,7 @@
     "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/agent/tsconfig.json --noEmit",
     "build": "node scripts/build-release.mjs",
     "smoke": "node scripts/smoke-release.mjs",
+    "installer": "node scripts/build-installer.mjs",
     "service:install": "node scripts/install-service.mjs",
     "agent": "tsx packages/agent/src/main.ts",
     "mvp": "tsx packages/agent/src/main.ts --open",

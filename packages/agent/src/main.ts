@@ -167,7 +167,7 @@ async function main(): Promise<void> {
   const bundleDir = dirname(fileURLToPath(import.meta.url));
   const install = await readInstallContext(bundleDir);
   let updateState: UpdateState = initialState(channel, install !== null);
-  const failed = install ? await failedUpdate() : null;
+  const failed = install ? await failedUpdate(install.data) : null;
   if (failed) updateState = { ...updateState, apply: { phase: 'error', message: failed } };
   const refreshUpdate = async (ch: Channel = updateState.channel): Promise<void> => {
     updateState = await checkForUpdate(ch, updateState);

@@ -86,11 +86,10 @@ The channel is remembered in the database (`meta` key `update.channel`) and swit
 
 ### One-click apply
 
-"Update & restart" works only for an installed service (the installer writes `install.json` beside
-the bundle; its absence means a zip or dev run, which the banner points at the release page). On
-click the service, as LocalSystem:
+"Update & restart" works only for an installed copy (setup writes `install.json` beside the bundle;
+its absence means a zip or dev run, which the banner points at the release page). On click the app:
 
-1. downloads `portalstone-<version>.zip` to `%ProgramData%\PortalStone\staging\<version>\`,
+1. downloads `portalstone-<version>.zip` to `<data>\staging\<version>\`,
 2. verifies it against the published `.sha256` (a release without one is refused),
 3. extracts it with the bundled Windows `tar`,
 4. launches `updater.mjs` **detached from the staging copy** and returns the HTTP response.
@@ -102,12 +101,13 @@ click the service, as LocalSystem:
 2. backs up the database (`portalstone.db.pre-update`, beside it) and the install folder,
 3. copies the new files over the old, `portalstone.mjs` last (`service.yaml` and `install.json` are
    not shipped, so they stay),
-4. ends the service process, which serv restarts on that non-zero exit,
+4. ends the app, which `PortalStone.exe` (or serv, on older installs) starts again,
 5. waits up to five minutes for the new version to answer for 30 seconds straight. If it does not,
    the previous files are put back and the service restarted.
 
-A failure is recorded in `%ProgramData%\PortalStone\update-result.json`, shown in the app with a
-"Try again" button, and detailed in `%ProgramData%\PortalStone\logs\updater.log`. The database backup
+`<data>` is `%LOCALAPPDATA%\PortalStone`, or `%ProgramData%\PortalStone` on older service installs. A
+failure is recorded in `<data>\update-result.json`, shown in the app with a "Try again" button, and
+detailed in `<data>\logs\updater.log`. The database backup
 is not restored automatically.
 
 Keep these true when changing any of it:
@@ -115,11 +115,26 @@ Keep these true when changing any of it:
 - The updater that runs is the one in the **new** release, launched by the **old** service, so its
   `--name`, `--target` and `--from` arguments must stay compatible.
 - Schema changes must stay additive, because a rollback runs the old build on the migrated database.
-- The updater does not call `serv` (LocalSystem may not have it on its PATH) and does not rename the
-  install folder (Windows refuses while it is a working directory).
+- The updater does not call `serv` and does not rename the install folder (Windows refuses while it
+  is a working directory).
+- The update zip never carries `PortalStone.exe` or `runtime\node.exe`: both are in use during an
+  update. A new launcher or Node.js reaches users only when they run setup again.
 
-CI's `windows-smoke` job (`npm run build && npm run smoke`) installs the real build over a stand-in
-service before anything is published. It does not use a real serv service.
+CI's `windows-smoke` job runs before anything is published: it installs the real build over a
+stand-in app (`npm run smoke`), then builds the setup wizard (`npm run installer`, from
+`installer/`) and installs, runs and uninstalls it (`scripts/smoke-installer.ps1`).
+
+It then scans everything in `dist/` with Microsoft Defender (`scripts/scan-release.ps1`). The scan
+first has to report the harmless EICAR test file, so a scanner that is switched off cannot pass. A
+detection stops the release; if it is a false positive,
+[submit the file to Microsoft](https://www.microsoft.com/wdsi/filesubmission) and re-run once the
+definitions are updated.
+
+The publish job signs a build provenance attestation for every zip and the setup file before
+creating the release.
+
+`install.ps1`, the README's one-line install, is served straight from `master`: a change to it
+reaches users when it is merged, without a release.
 
 ## Non-Windows
 

@@ -17,8 +17,9 @@ const STABLE = /^(\d+)\.(\d+)\.(\d+)$/;
  */
 const DIST_INPUTS = [
   /^addons\/PortalStone\//,
+  /^installer\//,
   /^packages\/[^/]+\/(src\/|package\.json$|tsconfig\.json$)/,
-  /^scripts\/(build-release|package-addon|updater)\.mjs$/,
+  /^scripts\/(build-release|build-installer|package-addon|updater)\.mjs$/,
   /^scripts\/lib\/(version|zip)\.mjs$/,
   /^(package\.json|package-lock\.json|tsconfig\.base\.json)$/,
 ];
