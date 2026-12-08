@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/portalstone-lockup.svg">
+  <img alt="PortalStone" src="assets/brand/portalstone-lockup-light.svg" height="56">
+</picture>
+
 # PortalStone
 
 **See what your World of Warcraft sessions actually looked like.** PortalStone reads the combat log

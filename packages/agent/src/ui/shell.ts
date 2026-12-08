@@ -420,7 +420,7 @@ header { background: linear-gradient(180deg, rgba(16,14,10,.94), rgba(10,9,7,.9)
 .brand { font-family: var(--font-display); font-size: 16px; letter-spacing: .05em; font-weight: 600;
   background: linear-gradient(180deg, #f6e7b4, #c8a85f 70%, #a9823f);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
-.brand svg { width: 21px; height: 21px; display: block; flex: 0 0 auto;
+.brand svg { width: 24px; height: 24px; display: block; flex: 0 0 auto;
   filter: drop-shadow(0 0 5px rgba(200,170,110,.5)); }
 nav { background: linear-gradient(180deg, rgba(16,14,10,.98), rgba(10,9,7,.98));
   border-right-color: var(--accent-dim); }
@@ -641,21 +641,21 @@ tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
-/** The portal mark as a self-contained favicon (served inline, so no network and no 404). */
-const FAVICON =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E" +
-  "%3Cellipse cx='12' cy='12' rx='6.4' ry='9' stroke='%23e0b968' stroke-width='1.8'/%3E" +
-  "%3Cellipse cx='12' cy='12' rx='3' ry='6.3' stroke='%23e0b968' stroke-width='1.3'/%3E" +
-  "%3Ccircle cx='12' cy='12' r='1.7' fill='%23f0d98a'/%3E%3C/svg%3E";
+/**
+ * The PortalStone mark: a cut stone holding a portal, drawn in gold over arcane violet. Original art
+ * (source: assets/brand/portalstone-icon.svg). `id` keeps gradient ids unique when it appears twice on a page.
+ */
+const brandMark = (id: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true"><defs><linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7b4"/><stop offset=".6" stop-color="#d1b06a"/><stop offset="1" stop-color="#a9823f"/></linearGradient>
+<radialGradient id="${id}-v" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#f4eaff"/><stop offset=".22" stop-color="#c79bff"/><stop offset=".6" stop-color="#5b3c9e"/><stop offset="1" stop-color="#1b1233"/></radialGradient>
+<linearGradient id="${id}-s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3322"/><stop offset="1" stop-color="#14120c"/></linearGradient></defs>
+<path d="M32 3.5L55.5 16.5V47.5L32 60.5L8.5 47.5V16.5Z" fill="url(#${id}-s)" stroke="url(#${id}-g)" stroke-width="2.4" stroke-linejoin="round"/>
+<g stroke="url(#${id}-g)" stroke-width="1" stroke-opacity=".6"><path d="M32 3.5L32 15"/><path d="M32 60.5L32 49"/><path d="M8.5 16.5L23.5 24.5"/><path d="M55.5 16.5L40.5 24.5"/><path d="M8.5 47.5L23.5 39.5"/><path d="M55.5 47.5L40.5 39.5"/></g>
+<ellipse cx="32" cy="32" rx="10.5" ry="17" fill="url(#${id}-v)" stroke="url(#${id}-g)" stroke-width="2"/>
+<ellipse cx="32" cy="32" rx="4.6" ry="10.5" stroke="#f4eaff" stroke-opacity=".7" stroke-width="1.2"/>
+<circle cx="32" cy="32" r="2" fill="#fff8e6"/></svg>`;
 
-/** A portal seen edge-on — the app's namesake, drawn in gold. Original mark, no imported art. */
-const brandMark = (id: string): string => `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs>
-<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7b4"/>
-<stop offset="1" stop-color="#b98f46"/></linearGradient></defs>
-<ellipse cx="12" cy="12" rx="6.4" ry="9" stroke="url(#${id})" stroke-width="1.6"/>
-<ellipse cx="12" cy="12" rx="9" ry="6.4" stroke="url(#${id})" stroke-width="1.1" opacity=".55"/>
-<ellipse cx="12" cy="12" rx="3" ry="6.3" stroke="url(#${id})" stroke-width="1.15" opacity=".82"/>
-<circle cx="12" cy="12" r="1.6" fill="url(#${id})"/></svg>`;
+/** The same mark as a self-contained favicon (served inline, so no network and no 404). */
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(brandMark('fav'))}`;
 
 export interface PageOptions {
   active?: NavKey;
