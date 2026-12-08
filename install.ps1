@@ -32,7 +32,10 @@
     Invoke-WebRequest $setup.browser_download_url -OutFile $file -UseBasicParsing
     Invoke-WebRequest $sidecar.browser_download_url -OutFile $sum -UseBasicParsing
     $expected = (Get-Content $sum -Raw).Trim().Split()[0]
-    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
+    # Not Get-FileHash: Windows PowerShell started from PowerShell 7 cannot find it.
+    $stream = [IO.File]::OpenRead($file)
+    try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) } finally { $stream.Dispose() }
+    if ([BitConverter]::ToString($hash).Replace('-', '') -ne $expected) {
       throw 'The download does not match its published checksum, so it was not run.'
     }
 
