@@ -9,8 +9,8 @@
  * user's identity — a fixed `User-Agent: portalstone`, no token, no email — because nothing about
  * this machine's owner is any of GitHub's business.
  *
- * Platform: the apply path writes to Program Files and relies on serv to restart the service, so it is Windows-only and
- * only when running as the installed service (an `install.json` sits beside the bundle). A dev run,
+ * Platform: the apply path relies on PortalStone.exe (or serv, on older installs) to restart the app, so it is Windows-only and
+ * only when installed (an `install.json` sits beside the bundle). A dev run,
  * or any other platform, still gets the check and the banner, but "apply" is refused — you update it
  * the way you installed it.
  */
@@ -66,6 +66,13 @@ export interface InstallContext {
   target: string;
   port: number;
   db: string;
+  /** where updates are staged and logged; a per-user install keeps it in the user's own folder */
+  data: string;
+}
+
+/** The older service installs, which wrote no `data`, use ProgramData. */
+function sharedDataDir(): string {
+  return join(process.env.ProgramData ?? 'C:\\ProgramData', 'PortalStone');
 }
 
 export function initialState(channel: Channel, installed = false): UpdateState {
@@ -82,9 +89,9 @@ export function normalizeChannel(raw: string | null | undefined, current: string
 export async function readInstallContext(dir: string): Promise<InstallContext | null> {
   try {
     const raw = await readFile(join(dir, 'install.json'), 'utf8');
-    const j = JSON.parse(raw) as Partial<InstallContext>;
+    const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<InstallContext>;
     if (!j.name || !j.target) return null;
-    return { name: j.name, target: j.target, port: Number(j.port) || 0, db: j.db ?? '' };
+    return { name: j.name, target: j.target, port: Number(j.port) || 0, db: j.db ?? '', data: j.data || sharedDataDir() };
   } catch {
     return null;
   }
@@ -190,7 +197,7 @@ export function verifyChecksum(zip: Buffer, sidecar: string): void {
  * new as the one that failed (it was installed some other way).
  */
 export async function failedUpdate(
-  dataDir: string = join(process.env.ProgramData ?? 'C:\\ProgramData', 'PortalStone'),
+  dataDir: string = sharedDataDir(),
   current: string = VERSION,
 ): Promise<string | null> {
   try {
@@ -222,21 +229,20 @@ export async function applyUpdate(
   if (process.platform !== 'win32') throw new Error('self-update is only supported for the Windows service');
   if (!latest.zipUrl) throw new Error('release has no downloadable build');
 
-  const programData = process.env.ProgramData ?? 'C:\\ProgramData';
-  const staging = join(programData, 'PortalStone', 'staging', latest.version);
+  const staging = join(install.data, 'staging', latest.version);
   const extracted = join(staging, 'build');
   const zipPath = join(staging, `portalstone-${latest.version}.zip`);
 
   await rm(staging, { recursive: true, force: true });
   // The last attempt's outcome must not be read as this one's.
-  await rm(join(programData, 'PortalStone', 'update-result.json'), { force: true });
+  await rm(join(install.data, 'update-result.json'), { force: true });
   await mkdir(extracted, { recursive: true });
 
   onPhase('downloading', `downloading ${latest.version}`);
   await download(latest.zipUrl, zipPath, AbortSignal.timeout(120_000));
 
   onPhase('verifying');
-  // No checksum, no install: this runs as LocalSystem, so an unverified download is never run.
+  // No checksum, no install: an unverified download is never run.
   if (!latest.sha256Url) throw new Error('release has no checksum');
   const sidecar = await fetch(latest.sha256Url, {
     headers: { 'user-agent': 'portalstone' },
@@ -260,7 +266,7 @@ export async function applyUpdate(
   // A successful updater ends this process first. If it ends while we are still here, say so.
   child.on('error', (err) => onPhase('error', `could not start the updater: ${err.message}`));
   child.on('exit', () => {
-    void failedUpdate().then((reason) => onPhase('error', reason ?? 'the updater stopped early; see updater.log'));
+    void failedUpdate(install.data).then((reason) => onPhase('error', reason ?? 'the updater stopped early; see updater.log'));
   });
   child.unref();
 }

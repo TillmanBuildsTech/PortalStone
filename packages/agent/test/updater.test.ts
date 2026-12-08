@@ -60,6 +60,8 @@ async function run(build: string, serving: string | null, extra: string[] = []) 
   writeFileSync(join(target, 'portalstone.mjs'), 'old');
   writeFileSync(join(target, 'install.json'), config);
   writeFileSync(join(from, 'portalstone.mjs'), build);
+  // Stands for the launcher and runtime: in use during a real update, and not part of the build.
+  writeFileSync(join(target, 'PortalStone.exe'), 'launcher');
 
   // Windows ignores the case of environment names, a spread copy does not: drop every spelling first,
   // or an inherited PROGRAMDATA wins and the test writes into the real one.
@@ -82,6 +84,7 @@ async function run(build: string, serving: string | null, extra: string[] = []) 
   return {
     entry: () => read(join(target, 'portalstone.mjs')),
     config: () => read(join(target, 'install.json')) === config,
+    backedUp: (file: string) => existsSync(join(`${from}.bak`, file)),
     result: () => JSON.parse(read(resultFile) || 'null') as { ok: boolean; version: string | null } | null,
     until: async (text: string) => {
       await expect.poll(() => read(logFile), { timeout: 15_000, interval: 100 }).toContain(text);
@@ -123,5 +126,7 @@ describe('updater', () => {
     expect(u.entry()).toBe('old');
     expect(u.config()).toBe(true);
     expect(u.result()).toMatchObject({ ok: false, version: '2.0.0' });
+    expect(u.backedUp('portalstone.mjs')).toBe(true);
+    expect(u.backedUp('PortalStone.exe')).toBe(false);
   }, 30_000);
 });

@@ -85,13 +85,15 @@ jobs:
   windows-smoke:
     needs: build
     runs-on: windows-latest
+    outputs:
+      definitions: ${{ steps.scan.outputs.definitions }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - run: npm ci
-      - run: npm -w @portalstone/agent test -- updater update
+      - run: npm -w @portalstone/agent test -- updater update install-script
       - uses: actions/download-artifact@v4
         with:
           name: downloads
@@ -104,17 +106,51 @@ jobs:
           tar -xf "dist/portalstone-$env:VERSION.zip" -C dist/portalstone
           npm run smoke
 
+      - name: Build the setup wizard from the same files
+        env:
+          PORTALSTONE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          choco install innosetup -y --no-progress
+          npm run installer
+      - name: Install, run and uninstall it
+        env:
+          PORTALSTONE_VERSION: ${{ needs.build.outputs.version }}
+        run: ./scripts/smoke-installer.ps1 -Setup "dist/PortalStone-Setup-$env:PORTALSTONE_VERSION.exe"
+      - name: Virus scan everything that would be published
+        id: scan
+        run: ./scripts/scan-release.ps1 -Path dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist/PortalStone-Setup-*.exe
+            dist/PortalStone-Setup-*.exe.sha256
+          if-no-files-found: error
+
   publish:
     needs: [build, windows-smoke]
     if: needs.build.outputs.publish == 'true' # never set for a pull request
     runs-on: ubuntu-latest
     permissions:
       contents: write # gh release create needs to write the release
+      id-token: write # these two sign the build provenance
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: downloads
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist
+
+      # Lets anyone check that a download was built here: gh attestation verify <file> -R <repo>
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.exe
 
       - name: Publish the GitHub Release
         env:
@@ -123,6 +159,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
           NOTES_START_TAG: ${{ needs.build.outputs.notes_start_tag }}
+          DEFINITIONS: ${{ needs.windows-smoke.outputs.definitions }}
         run: |
           FLAGS=()
           if [[ "$PRERELEASE" == "true" ]]; then FLAGS+=(--prerelease); fi
@@ -130,5 +167,6 @@ jobs:
           gh release create "v$VERSION" dist/* \
             --target "$GITHUB_SHA" \
             --title "PortalStone $VERSION" \
+            --notes "Scanned with Microsoft Defender (definitions $DEFINITIONS) before publishing. [Verify your download](https://github.com/$GH_REPO#verify-your-download)." \
             --generate-notes \
             "${FLAGS[@]}"

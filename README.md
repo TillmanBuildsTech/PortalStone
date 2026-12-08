@@ -28,7 +28,6 @@ PortalStone is in beta.
 
 - Windows 10 or 11
 - World of Warcraft. PortalStone is built and tested against **WoW Forever** (`_forever_`).
-- [Node.js](https://nodejs.org) version 24 or newer
 
 ## Install
 
@@ -37,10 +36,11 @@ Take the newest version of each.
 
 | Download | What it is |
 | --- | --- |
-| `portalstone-<version>.zip` | The app |
+| `PortalStone-Setup-<version>.exe` | The app |
 | `PortalStone-addon-<version>.zip` | The in-game addon (recommended) |
 
-You do not need the "Source code" files.
+You do not need the "Source code" files, or `portalstone-<version>.zip` (the app uses it to update
+itself).
 
 ### 1. The addon
 
@@ -58,12 +58,32 @@ page and per-character gold do not.
 
 ### 2. The app
 
-1. Install Node.js 24 or newer.
-2. Unzip `portalstone-<version>.zip` into a folder you will keep, such as `Documents\PortalStone`.
-3. Double-click `portalstone.cmd`.
+1. Run `PortalStone-Setup-<version>.exe`. Windows may warn that it is from an unknown publisher:
+   choose **More info**, then **Run anyway**.
+2. Follow the wizard. Check the World of Warcraft folder it found.
+3. Finish. Your browser opens at <http://127.0.0.1:48120>.
 
-Your browser opens at <http://127.0.0.1:48120>. Leave the black window open while you use
-PortalStone; close it to stop. It looks for new data every 60 seconds.
+Or do the same from PowerShell. This downloads the newest setup file, checks it against its
+published checksum and runs it:
+
+```powershell
+irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/master/install.ps1 | iex
+```
+
+It installs for your Windows account only, needs nothing else installed, and runs quietly in the
+background from the time you sign in. Open it any time from **PortalStone** in the Start menu. It
+looks for new data every 60 seconds.
+
+### Verify your download
+
+Every release is scanned with Microsoft Defender before it is published. No scan can promise a file
+is safe, so you can also check for yourself:
+
+- **It arrived intact.** Run `Get-FileHash <file>` and compare the result with the `.sha256` file
+  beside it on the releases page.
+- **It was built from this code.** With the [GitHub CLI](https://cli.github.com) installed and signed
+  in, run `gh attestation verify <file> -R TillmanBuildsTech/PortalStone`.
+- **Other antivirus engines.** Upload the file to [VirusTotal](https://www.virustotal.com).
 
 ## Everyday use
 
@@ -93,8 +113,8 @@ it, so leave it off on shared or public Wi-Fi.
 
 PortalStone shows a banner when a new version is out.
 
-- **App:** close it, unzip the new version into a new folder and run `portalstone.cmd` from there.
-  Your history is stored separately and carries over.
+- **App:** click **Update & restart** in the banner. If the new version will not start, the old one
+  is put back. Your history is stored separately and carries over.
 - **Addon:** close the game and unzip the new version over the old one.
 
 ## Your data and privacy
@@ -113,17 +133,16 @@ Item names on the Sensor page link to Wowhead, which opens only when you click o
 
 | Problem | What to do |
 | --- | --- |
-| The window says Node is not recognized, or mentions `node:sqlite` | Install Node.js 24 or newer, then try again |
-| "No World of Warcraft install found" | Open a terminal, run `setx PORTALSTONE_WOW_DIR "D:\Games\World of Warcraft"` with your own game folder, then double-click `portalstone.cmd` again |
-| "Port already in use" | PortalStone is probably already running. Open <http://127.0.0.1:48120> |
+| The page does not load | Open **PortalStone** from the Start menu. If it still fails, check `%LOCALAPPDATA%\PortalStone\logs\portalstone.log` |
+| The wrong game folder was chosen | Run setup again and pick the right one |
 | No sessions | Check that combat logging was on while you played (`/psense`) |
 | Sensor page is empty | Check the addon is enabled, then `/reload` |
 | Numbers look wrong or a log failed | Open **Diagnostics** and include what it shows in a [bug report](https://github.com/TillmanBuildsTech/PortalStone/issues) |
 
 ## Removing it
 
-Close the app and delete its folder, then delete `Interface\AddOns\PortalStone`. To erase your
-history too, delete `%LOCALAPPDATA%\PortalStone`.
+Uninstall **PortalStone** from Windows Settings, then delete `Interface\AddOns\PortalStone`. To erase
+your history too, delete `%LOCALAPPDATA%\PortalStone`.
 
 ## For developers
 
