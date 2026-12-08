@@ -3,13 +3,13 @@
  *
  * The running service asks GitHub for the project's releases, compares them to its own baked-in
  * VERSION, and — when the user clicks "Update & restart" — downloads the new build, verifies it, and
- * hands off to a tiny detached updater that swaps the install folder and restarts the service.
+ * hands off to a tiny detached updater that copies it over the install and restarts the service.
  *
  * Privacy: the only network call here is anonymous, to the public GitHub API. It never carries the
  * user's identity — a fixed `User-Agent: portalstone`, no token, no email — because nothing about
  * this machine's owner is any of GitHub's business.
  *
- * Platform: the apply path drives `serv` and swaps a Program Files folder, so it is Windows-only and
+ * Platform: the apply path writes to Program Files and relies on serv to restart the service, so it is Windows-only and
  * only when running as the installed service (an `install.json` sits beside the bundle). A dev run,
  * or any other platform, still gets the check and the banner, but "apply" is refused — you update it
  * the way you installed it.
@@ -176,13 +176,43 @@ function sha256(buf: Buffer): string {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+/** Throws unless `sidecar` (a `.sha256` file) names exactly these bytes. */
+export function verifyChecksum(zip: Buffer, sidecar: string): void {
+  const expected = (sidecar.trim().split(/\s+/)[0] ?? '').toLowerCase();
+  const actual = sha256(zip);
+  if (expected !== actual) {
+    throw new Error(`checksum mismatch: expected ${expected.slice(0, 12)}…, got ${actual.slice(0, 12)}…`);
+  }
+}
+
+/**
+ * Why the last update did not take, from the updater's record, or null. Quiet once this build is as
+ * new as the one that failed (it was installed some other way).
+ */
+export async function failedUpdate(
+  dataDir: string = join(process.env.ProgramData ?? 'C:\\ProgramData', 'PortalStone'),
+  current: string = VERSION,
+): Promise<string | null> {
+  try {
+    const r = JSON.parse(await readFile(join(dataDir, 'update-result.json'), 'utf8')) as {
+      ok?: boolean;
+      version?: string | null;
+      message?: string;
+    };
+    if (r.ok !== false || (r.version && compareSemver(r.version, current) <= 0)) return null;
+    return r.message ?? 'see updater.log';
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Download, verify and stage the release, then hand off to the detached updater and return. The
- * caller must already have sent its HTTP response: the updater stops this very service seconds from
+ * caller must already have sent its HTTP response: the updater ends this very process seconds from
  * now. `onPhase` lets the shared UpdateState reflect progress for the banner.
  *
  * Returns once the updater is launched; it does not wait for the restart (this process is about to
- * be killed by `serv stop`).
+ * be killed by it).
  */
 export async function applyUpdate(
   install: InstallContext,
@@ -198,34 +228,39 @@ export async function applyUpdate(
   const zipPath = join(staging, `portalstone-${latest.version}.zip`);
 
   await rm(staging, { recursive: true, force: true });
+  // The last attempt's outcome must not be read as this one's.
+  await rm(join(programData, 'PortalStone', 'update-result.json'), { force: true });
   await mkdir(extracted, { recursive: true });
 
   onPhase('downloading', `downloading ${latest.version}`);
   await download(latest.zipUrl, zipPath, AbortSignal.timeout(120_000));
 
   onPhase('verifying');
-  if (latest.sha256Url) {
-    const expected = (await (await fetch(latest.sha256Url, { headers: { 'user-agent': 'portalstone' } })).text())
-      .trim()
-      .split(/\s+/)[0]!
-      .toLowerCase();
-    const actual = sha256(await readFile(zipPath));
-    if (expected && expected !== actual) {
-      throw new Error(`checksum mismatch: expected ${expected.slice(0, 12)}…, got ${actual.slice(0, 12)}…`);
-    }
-  }
+  // No checksum, no install: this runs as LocalSystem, so an unverified download is never run.
+  if (!latest.sha256Url) throw new Error('release has no checksum');
+  const sidecar = await fetch(latest.sha256Url, {
+    headers: { 'user-agent': 'portalstone' },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!sidecar.ok) throw new Error(`checksum download failed (${sidecar.status})`);
+  verifyChecksum(await readFile(zipPath), await sidecar.text());
 
   onPhase('extracting');
   // Windows 10+ ships bsdtar as tar.exe, which reads .zip. Extract to a dir the updater copies from.
   await execFileP('tar', ['-xf', zipPath, '-C', extracted], { windowsHide: true });
 
-  onPhase('restarting', 'stopping the service to swap files');
-  // The updater runs from staging (never from the folder being replaced) and outlives this process.
+  onPhase('restarting', 'checking the new version, then restarting');
+  // The updater runs from staging, not from the files it is about to overwrite.
   const updater = join(extracted, 'updater.mjs');
   const child = spawn(
     process.execPath,
-    [updater, '--name', install.name, '--target', install.target, '--from', extracted],
-    { detached: true, stdio: 'ignore', windowsHide: true },
+    [updater, '--name', install.name, '--target', install.target, '--from', extracted, '--stay-on-failure'],
+    { cwd: staging, detached: true, stdio: 'ignore', windowsHide: true },
   );
+  // A successful updater ends this process first. If it ends while we are still here, say so.
+  child.on('error', (err) => onPhase('error', `could not start the updater: ${err.message}`));
+  child.on('exit', () => {
+    void failedUpdate().then((reason) => onPhase('error', reason ?? 'the updater stopped early; see updater.log'));
+  });
   child.unref();
 }

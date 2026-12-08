@@ -19,6 +19,7 @@ import { listening, rebindServer, startServer, type LanController, type UpdateCo
 import {
   applyUpdate,
   checkForUpdate,
+  failedUpdate,
   initialState,
   normalizeChannel,
   readInstallContext,
@@ -26,7 +27,8 @@ import {
   type UpdateState,
 } from './update';
 import { Store } from './store';
-import { isReleaseVersion } from '../../core/src/version';
+import { VERSION, isReleaseVersion } from '../../core/src/version';
+import { selfCheck } from './selfcheck';
 import { parseMembers, sampleTracked } from './tracking';
 import { itemIdsIn, refreshItemNames } from './items';
 import { ensureSensorMetrics, readSensor } from './sensor';
@@ -82,6 +84,13 @@ async function main(): Promise<void> {
   const dbPath = arg('db', defaultDbPath()) ?? defaultDbPath();
   const installArg = arg('install');
   const extra = installArg ? [installArg] : [];
+
+  // The updater's question to a downloaded build, before it replaces the installed one.
+  if (flag('selfcheck')) {
+    await selfCheck(dbPath);
+    console.log(`selfcheck ok ${VERSION}`);
+    return;
+  }
 
   // Mutated in place on every scan so the diagnostics page always reflects the live filesystem.
   const installs: InstallInfo[] = discover(extra);
@@ -158,6 +167,8 @@ async function main(): Promise<void> {
   const bundleDir = dirname(fileURLToPath(import.meta.url));
   const install = await readInstallContext(bundleDir);
   let updateState: UpdateState = initialState(channel, install !== null);
+  const failed = install ? await failedUpdate() : null;
+  if (failed) updateState = { ...updateState, apply: { phase: 'error', message: failed } };
   const refreshUpdate = async (ch: Channel = updateState.channel): Promise<void> => {
     updateState = await checkForUpdate(ch, updateState);
   };
@@ -179,8 +190,8 @@ async function main(): Promise<void> {
         return { ok: false, error: 'an update is already in progress' };
       }
       updateState = { ...updateState, apply: { phase: 'downloading' } };
-      // Fire-and-forget: the response returns now, the banner polls, and the service is stopped only
-      // once the new build is staged and verified.
+      // Fire-and-forget: the response returns now, the banner polls, and the service restarts only
+      // once the new build is verified and has passed its own startup check.
       void applyUpdate(install, latest, (phase, message) => {
         updateState = { ...updateState, apply: { phase, message } };
       }).catch((err) => {

@@ -91,15 +91,35 @@ the bundle; its absence means a zip or dev run, which the banner points at the r
 click the service, as LocalSystem:
 
 1. downloads `portalstone-<version>.zip` to `%ProgramData%\PortalStone\staging\<version>\`,
-2. verifies it against the published `.sha256`,
+2. verifies it against the published `.sha256` (a release without one is refused),
 3. extracts it with the bundled Windows `tar`,
 4. launches `updater.mjs` **detached from the staging copy** and returns the HTTP response.
 
-`scripts/updater.mjs` then `serv stop`s the service, moves the install folder aside to `.bak`,
-copies the new build in (carrying `service.yaml` and `install.json` forward), and `serv start`s it.
-On any failure it restores the `.bak` and restarts the old build, so a bad swap can't leave the
-machine with no service. The banner polls `/api/update` throughout and reloads when the new build
-answers. Updater activity is logged to `%ProgramData%\PortalStone\logs\updater.log`.
+`scripts/updater.mjs` then:
+
+1. runs the new build with `--selfcheck`, which serves the pages from a copy of the user's database.
+   If that fails, nothing installed is touched.
+2. backs up the database (`portalstone.db.pre-update`, beside it) and the install folder,
+3. copies the new files over the old, `portalstone.mjs` last (`service.yaml` and `install.json` are
+   not shipped, so they stay),
+4. ends the service process, which serv restarts on that non-zero exit,
+5. waits up to five minutes for the new version to answer for 30 seconds straight. If it does not,
+   the previous files are put back and the service restarted.
+
+A failure is recorded in `%ProgramData%\PortalStone\update-result.json`, shown in the app with a
+"Try again" button, and detailed in `%ProgramData%\PortalStone\logs\updater.log`. The database backup
+is not restored automatically.
+
+Keep these true when changing any of it:
+
+- The updater that runs is the one in the **new** release, launched by the **old** service, so its
+  `--name`, `--target` and `--from` arguments must stay compatible.
+- Schema changes must stay additive, because a rollback runs the old build on the migrated database.
+- The updater does not call `serv` (LocalSystem may not have it on its PATH) and does not rename the
+  install folder (Windows refuses while it is a working directory).
+
+CI's `windows-smoke` job (`npm run build && npm run smoke`) installs the real build over a stand-in
+service before anything is published. It does not use a real serv service.
 
 ## Non-Windows
 
