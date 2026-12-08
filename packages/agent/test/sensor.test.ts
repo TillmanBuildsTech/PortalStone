@@ -6,6 +6,8 @@ import { Store } from '../src/store';
 import { clearAddonCache } from '../src/addons';
 import { ensureSensorMetrics, readSensor, SENSOR_FILE } from '../src/sensor';
 import type { InstallInfo } from '../src/discover';
+import { resolveScope } from '../src/ui/context';
+import { renderSensor } from '../src/ui/pages/sensor';
 
 const open: Store[] = [];
 const DIR = mkdtempSync(join(tmpdir(), 'portalstone-sensor-'));
@@ -244,5 +246,20 @@ describe('ensureSensorMetrics', () => {
     const s = store();
     expect(ensureSensorMetrics(s, readSensor([]))).toEqual([]);
     expect(s.trackedMetrics()).toHaveLength(0);
+  });
+});
+
+describe('the gear list', () => {
+  it('links each item to the WoW Forever database, in its quality colour', () => {
+    const s = store();
+    const html = renderSensor({
+      store: s,
+      installs: [installWith(SENSOR_FILE, SENSOR)],
+      lastScan: { at: 0, entries: 0, errors: 0 },
+      dbPath: ':memory:',
+      ...resolveScope(s, null),
+    });
+    expect(html).toContain('href="https://www.wowhead.com/forever/item=105626"');
+    expect(html).toMatch(/style="color:#0070dd">Bloodsoaked Helm<\/a>/);
   });
 });
