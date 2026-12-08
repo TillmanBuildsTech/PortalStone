@@ -92,6 +92,23 @@ describe('tracking a property', () => {
     expect(store.latestSample(id)!.instances).toBe(2);
   });
 
+  it('matches the addon file case-insensitively (the game can write a different case)', () => {
+    const installs = writeBagBrother([100, 200], 1_700_000_000_000);
+    // Registered under a different case than the file on disk (BagBrother.lua): a series seeded
+    // before the addon folder's case drifted must still find its file, as the sensor reader does.
+    const id = store.addTrackedMetric({
+      addonFile: 'bagbrother.LUA',
+      globalName: 'BrotherBags',
+      path: MONEY,
+      label: 'money',
+      unit: 'copper',
+    });
+    const [result] = sampleTracked(store, installs);
+    expect(result!.metric.id).toBe(id);
+    expect(result!.recorded).toBe(true);
+    expect(result!.value).toBe(300);
+  });
+
   it('does not invent a point when the file has not been flushed again', () => {
     const installs = writeBagBrother([1000, 0], 1_700_000_000_000);
     const id = store.addTrackedMetric({

@@ -39,7 +39,10 @@ interface AccountGlobal {
 
 function sampleMetric(store: Store, metric: TrackedMetricRow, files: AddonFile[]): SampleResult {
   const segments = parsePath(metric.path);
-  const candidates = files.filter((f) => f.file === metric.addon_file);
+  // Match the file name case-insensitively, as the sensor reader does (see sensor.ts): WoW names a
+  // SavedVariables file after the addon folder, whose case can drift from the name a series was
+  // seeded under, and on Windows the two spellings are the very same file.
+  const candidates = files.filter((f) => f.file.toLowerCase() === metric.addon_file.toLowerCase());
   if (candidates.length === 0) {
     return { metric, instances: 0, value: null, recorded: false, reason: `${metric.addon_file} is not installed any more` };
   }
