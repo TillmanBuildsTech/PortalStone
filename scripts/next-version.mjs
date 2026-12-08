@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextVersion } from './lib/next-version.mjs';
+import { affectsDist, nextVersion } from './lib/next-version.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const branch = process.argv[2] ?? '';
