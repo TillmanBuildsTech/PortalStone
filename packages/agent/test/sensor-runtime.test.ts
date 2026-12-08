@@ -204,6 +204,65 @@ describe('PortalStone at runtime', () => {
     expect(await get('PortalStoneDB.chars["Dead-Realm A"].money')).toBe(250);
   });
 
+  it('reads talents, professions, gear and mana through the WoW Forever API', async () => {
+    await boot();
+    await run(`
+      C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+      C_Traits = {
+        GetConfigInfo = function() return { treeIDs = { 1 } } end,
+        GetGroupDisplayInfoByTreeID = function()
+          return {
+            { groupID = 30, orderIndex = 2, displayName = "Protection" },
+            { groupID = 10, orderIndex = 0, displayName = "Arms" },
+            { groupID = 20, orderIndex = 1, displayName = "Fury" },
+          }
+        end,
+        GetGroupCurrencyInfo = function()
+          return {
+            { traitNodeGroupID = 20, currencyInfos = { { spent = 31 } } },
+            { traitNodeGroupID = 10, currencyInfos = { { spent = 5 } } },
+          }
+        end,
+      }
+      -- First profession slot not learned: the nil must not hide the ones after it.
+      function GetProfessions() return nil, 2, nil, 4, nil end
+      function GetProfessionInfo(i)
+        if i == 2 then return "Mining", 0, 150, 225, 0, 0, 186, 5 end
+        return "Fishing", 0, 10, 75, 0, 0, 356, 0
+      end
+      C_Item = { GetItemInfo = function(link)
+        if link:find("item:5976") then return "Guild Tabard", link, 1, 1 end
+        return "Helm", link, 3, 50
+      end }
+      function GetInventoryItemLink(_, slot)
+        if slot == 1 then return "|Hitem:100:0|h" end
+        if slot == 19 then return "|Hitem:5976:0|h" end
+      end
+      function UnitPowerMax() return 0 end
+      tick(3)
+    `);
+    const char = 'PortalStoneDB.chars["Dead-Realm A"]';
+    expect(await get(`${char}.spec.name`)).toBe('Fury');
+    expect(await get(`${char}.spec.build`)).toBe('5/31/0');
+    expect(await get(`#${char}.professions`)).toBe(2);
+    expect(await get(`${char}.professions[1].name`)).toBe('Mining');
+    expect(await get(`${char}.professions[2].name`)).toBe('Fishing');
+    expect(await get(`${char}.gear.slots[1].name`)).toBe('Helm');
+    expect(await get(`${char}.gear.ilvl`)).toBe(50);
+    expect(await get(`${char}.stats and ${char}.stats.mana`)).toBeNull();
+  });
+
+  it('names no spec while no talent points are spent', async () => {
+    await boot();
+    await run(`
+      function GetNumTalentTabs() return 2 end
+      function GetTalentTabInfo(i) return i == 1 and "Arms" or "Fury", "", 0 end
+      tick(3)
+    `);
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].spec.name')).toBeNull();
+    expect(await get('PortalStoneDB.chars["Dead-Realm A"].spec.build')).toBe('0/0');
+  });
+
   it('keys a Classic Forever character by first and last name', async () => {
     await boot();
     await run(`
