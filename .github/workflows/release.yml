@@ -2,7 +2,7 @@ name: ci
 
 # Every pull request runs the tests and builds both downloads. A push to master or to a release branch
 # also publishes them as a GitHub Release (see docs/RELEASING.md):
-#   master            a beta, marked prerelease
+#   master            a beta, marked prerelease, if anything that goes into the downloads changed
 #   release/<x.y.z>   the stable release x.y.z
 # The version is chosen by scripts/next-version.mjs; publishing creates the tag.
 on:
@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      publish: ${{ steps.ver.outputs.publish }}
       prerelease: ${{ steps.ver.outputs.prerelease }}
       notes_start_tag: ${{ steps.ver.outputs.notes_start_tag }}
     steps:
@@ -54,6 +55,7 @@ jobs:
           cat next.env | tee -a "$GITHUB_ENV"
           source next.env
           echo "version=$PORTALSTONE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "notes_start_tag=$NOTES_START_TAG" >> "$GITHUB_OUTPUT"
 
@@ -79,7 +81,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push'
+    if: needs.build.outputs.publish == 'true' # never set for a pull request
     runs-on: ubuntu-latest
     permissions:
       contents: write # gh release create needs to write the release
