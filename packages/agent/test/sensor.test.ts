@@ -46,7 +46,7 @@ function installWith(name: string, body: string): InstallInfo {
             savedVariables: [{ name, bytes: st.size, mtimeMs: Math.round(st.mtimeMs) }],
           },
         ],
-        addons: ['PortalStoneSense'],
+        addons: ['PortalStone'],
       },
     ],
   };

@@ -10,13 +10,15 @@
  * SavedVariables file, or a config. This script is the one deliberate exception, it is run by hand,
  * and it writes nothing but the addon's own two files. SavedVariables are the game's to write.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ADDON_DIR = resolve(HERE, '..', 'addons', 'PortalStoneSense');
-const ADDON_NAME = 'PortalStoneSense';
+const ADDON_DIR = resolve(HERE, '..', 'addons', 'PortalStone');
+const ADDON_NAME = 'PortalStone';
+/** Earlier names this addon shipped under, removed on install so they do not linger as duplicates. */
+const OLD_ADDON_NAMES = ['PortalStoneSense'];
 
 /** The same layout hints the agent uses, so both find the same install. */
 const ROOT_HINTS = [
@@ -138,6 +140,15 @@ function main() {
     const addons = join(root, flavor, 'Interface', 'AddOns');
     const target = join(addons, ADDON_NAME);
     console.log(`${dry ? 'would install' : 'installing'} ${flavor} → ${target}`);
+    // Clear out a folder from an earlier name (e.g. PortalStoneSense), so the game does not load two
+    // copies that both write the same global. Its orphaned SavedVariables are the game's to keep.
+    for (const old of OLD_ADDON_NAMES) {
+      const oldDir = join(addons, old);
+      if (existsSync(oldDir) && oldDir !== target) {
+        console.log(`  ${dry ? 'would remove' : 'removing'} old ${old}`);
+        if (!dry) rmSync(oldDir, { recursive: true, force: true });
+      }
+    }
     if (!dry) {
       mkdirSync(target, { recursive: true });
       for (const f of files) copyFileSync(join(ADDON_DIR, f), join(target, f));

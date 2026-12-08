@@ -27,7 +27,7 @@ Pushing the `v*` tag triggers `.github/workflows/release.yml` on GitHub Actions,
    runtime tests),
 2. builds with `PORTALSTONE_VERSION` set from the tag,
 3. zips the contents of `dist/portalstone/` into `portalstone-<version>.zip` (+ a `.sha256`),
-4. packages the addon separately into `PortalStoneSense-<version>.zip` (+ a `.sha256`) via
+4. packages the addon separately into `PortalStone-<version>.zip` (+ a `.sha256`) via
    `npm run addon:package` (see below),
 5. publishes the GitHub Release — marked **prerelease** when the tag has a hyphen — with all four
    assets attached and auto-generated notes.
@@ -37,13 +37,13 @@ You can also tag by hand (`git tag v0.1.0 && git push --follow-tags`); the helpe
 
 ## The addon download
 
-The in-game addon (`PortalStoneSense`) ships as its own release asset, because it installs somewhere
+The in-game addon (`PortalStone`) ships as its own release asset, because it installs somewhere
 the app never touches — the game's `Interface\AddOns`, not Program Files — and a player may want it
 without running the service, or vice versa.
 
-    npm run addon:package      # → dist/PortalStoneSense-<version>.zip (+ .sha256)
+    npm run addon:package      # → dist/PortalStone-<version>.zip (+ .sha256)
 
-The zip holds a single `PortalStoneSense/` folder (the layout WoW expects) with the release version
+The zip holds a single `PortalStone/` folder (the layout WoW expects) with the release version
 stamped into the `.toc`'s `## Version:` line, so the in-game addon list matches the download. The
 addon source keeps its own placeholder version; only the packaged copy is pinned. The version is
 resolved by `scripts/lib/version.mjs` — the same resolver the app build uses — so the two downloads

@@ -23,7 +23,7 @@ capability allows.
 | question | answered by | where |
 |---|---|---|
 | what happened, when, to whom | combat log | `packages/core/src/combatlog` |
-| what spec, gear, professions, lockouts, played time | sensor addon | `addons/PortalStoneSense` |
+| what spec, gear, professions, lockouts, played time | sensor addon | `addons/PortalStone` |
 | what it means together | the app | `packages/agent` |
 
 The addon is push-only. The game flushes SavedVariables on logout and `/reload`, which is exactly
@@ -70,7 +70,7 @@ npm run addon:install          # --install "<path>" to be explicit, --dry to loo
 ```
 
 The installer is the only code in this repo that writes into the game directory, it runs by hand,
-and it writes two files into `Interface/AddOns/PortalStoneSense`. SavedVariables are the game's to
+and it writes two files into `Interface/AddOns/PortalStone`. SavedVariables are the game's to
 write; the agent never touches them.
 
 Verification without the game: `packages/agent/test/sensor.test.ts` reads a fixture file shaped
