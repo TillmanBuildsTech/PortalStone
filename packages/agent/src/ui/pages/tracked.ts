@@ -34,7 +34,7 @@ export function renderTracked(ctx: Ctx): string {
        ${metas(['nothing tracked yet'])}
        ${emptyState(
          'No properties are being tracked.',
-         `Open <a href="/addons">addons</a>, pick the one that holds the value you care about — gold and
+         `Open <a href="/addons">Addons</a>, pick the one that holds the value you care about — gold and
           equipment live in BagBrother — and press <b>track</b> on the property.`,
        )}
        <div class="notice" style="margin-top:22px">
@@ -80,7 +80,7 @@ export function renderTracked(ctx: Ctx): string {
         <span style="margin-left:auto">
           <form method="post" action="/untrack" style="display:inline">
             <input type="hidden" name="id" value="${m.id}">
-            <button type="submit" class="linkbtn" title="stop tracking this property">stop</button>
+            <button type="submit" class="linkbtn" title="Stop tracking this property">Stop</button>
           </form>
         </span>
       </h2>`;
@@ -152,7 +152,7 @@ function instanceChoices(m: TrackedMetricRow, file: AddonFile | undefined, segme
           <input type="hidden" name="unit" value="${esc(m.unit)}">
           <input type="hidden" name="kind" value="${esc(m.kind)}">
           <input type="hidden" name="entity" value="${esc(key)}">
-          <button type="submit" class="linkbtn" title="track this one on its own">track</button>
+          <button type="submit" class="linkbtn" title="Track this one on its own">Track</button>
         </form></li>`;
     })
     .join('');

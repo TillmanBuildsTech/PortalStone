@@ -125,3 +125,11 @@
 @media (max-width: 820px) {
   .card-form-layout { grid-template-columns: 1fr; }
 }
+
+/* Phones: one card per row, read-only (see dashboard.js), so the drag handle and resize hint go. */
+@media (max-width: 760px) {
+  .dash-hd .grab, #dash-status { display: none; }
+  .dash-hd { flex-wrap: wrap; row-gap: 6px; }
+  .dash-hd .t { flex: 1 1 auto; }
+  .dash-hd .dash-tools .linkbtn { padding: 4px 10px; font-size: 12px; }
+}

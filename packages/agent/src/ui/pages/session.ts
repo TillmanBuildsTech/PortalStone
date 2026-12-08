@@ -220,7 +220,7 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
     : '';
 
   const body = `
-    <div class="crumbs"><a href="/">sessions</a> <span>/</span> <span>${esc(
+    <div class="crumbs"><a href="/">Sessions</a> <span>/</span> <span>${esc(
       s.zone_name || 'session',
     )}</span></div>
     <h1>${s.zone_name || 'Unknown zone'}</h1>

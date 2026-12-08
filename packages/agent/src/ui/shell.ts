@@ -21,18 +21,100 @@ export type NavKey =
   | 'connect'
   | 'diagnostics';
 
-const NAV: { key: NavKey; href: string; label: string }[] = [
-  { key: 'sessions', href: '/', label: 'sessions' },
-  { key: 'dashboards', href: '/dashboards', label: 'dashboards' },
-  { key: 'runs', href: '/runs', label: 'runs' },
-  { key: 'pvp', href: '/pvp', label: 'pvp' },
-  { key: 'people', href: '/people', label: 'people' },
-  { key: 'addons', href: '/addons', label: 'addons' },
-  { key: 'sensor', href: '/sensor', label: 'sensor' },
-  { key: 'tracked', href: '/tracked', label: 'tracked' },
-  { key: 'connect', href: '/connect', label: 'connect' },
-  { key: 'diagnostics', href: '/diagnostics', label: 'diagnostics' },
+/**
+ * Line icons for the nav, drawn here on a 24-unit grid (original marks, no icon font, no network).
+ * Each is the inner markup of a stroked <svg>; `icon()` wraps it.
+ */
+const ICONS: Record<NavKey | 'more', string> = {
+  // an hourglass: time played
+  sessions: '<path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/>',
+  // a portal arch: instanced runs
+  runs: '<path d="M5 21V10a7 7 0 0 1 14 0v11"/><path d="M3 21h18"/><path d="M9 21v-9a3 3 0 0 1 6 0v9"/>',
+  // crossed blades
+  pvp: '<path d="M4 4l9.5 9.5M20 4l-9.5 9.5"/><path d="M4 4h3.5M4 4v3.5M20 4h-3.5M20 4v3.5"/><path d="M8 17l-3 3M16 17l3 3M6.5 15.5l2 2M17.5 15.5l-2 2"/>',
+  // two heads
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.8.7 3 2.4 3.5 5.2"/>',
+  // a grid of tiles
+  dashboards: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/>',
+  // a rising line
+  tracked: '<path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/>',
+  // a puzzle piece
+  addons: '<path d="M5 8h3.5a2 2 0 1 1 4 0H16v3.5a2 2 0 1 1 0 4V19H5z"/>',
+  // radar sweep
+  sensor: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  // a phone
+  connect: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.2"/><path d="M11 17.5h2"/>',
+  // a pulse line
+  diagnostics: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+
+export function icon(name: keyof typeof ICONS, cls = 'ico'): string {
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
+interface NavItem {
+  key: NavKey;
+  href: string;
+  label: string;
+  /** a short label for the phone tab bar, when the full one does not fit */
+  short?: string;
+}
+
+/**
+ * The nav, in three groups that read top to bottom as "what you played", "what you watch", and
+ * "how it is wired up". The first group is what most visits are for, so it leads.
+ */
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Play',
+    items: [
+      { key: 'sessions', href: '/', label: 'Sessions' },
+      { key: 'runs', href: '/runs', label: 'Runs' },
+      { key: 'pvp', href: '/pvp', label: 'PvP' },
+      { key: 'people', href: '/people', label: 'People' },
+    ],
+  },
+  {
+    title: 'Insights',
+    items: [
+      { key: 'dashboards', href: '/dashboards', label: 'Dashboards', short: 'Boards' },
+      { key: 'tracked', href: '/tracked', label: 'Tracked' },
+    ],
+  },
+  {
+    title: 'Setup',
+    items: [
+      { key: 'addons', href: '/addons', label: 'Addons' },
+      { key: 'sensor', href: '/sensor', label: 'Sensor' },
+      { key: 'connect', href: '/connect', label: 'Connect a phone' },
+      { key: 'diagnostics', href: '/diagnostics', label: 'Diagnostics' },
+    ],
+  },
 ];
+
+const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+
+/** The phone tab bar: the four places most visits go, then "More" for the rest. */
+const TABS: NavKey[] = ['sessions', 'runs', 'pvp', 'dashboards'];
+
+/**
+ * A stable anchor for one log file's row on the diagnostics page, so the header's error chip can
+ * link straight to the failing log rather than the top of a long page.
+ */
+export function logAnchor(path: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < path.length; i++) {
+    h ^= path.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `log-${h.toString(16)}`;
+}
+
+/** The file name of a log path, whichever slash the OS used. */
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
 
 const CSS = `
 :root {
@@ -75,10 +157,10 @@ header { position: sticky; top: 0; z-index: 30; background: rgba(11,15,20,.92);
 .hamburger:hover { border-color: var(--line); background: var(--panel-2); }
 .hamburger span { display: block; height: 2px; width: 100%; background: var(--ink); border-radius: 2px;
   transition: transform .22s ease, opacity .18s ease; }
-.nav-toggle:focus-visible + .hamburger { outline: 2px solid var(--accent); outline-offset: 2px; }
-.nav-toggle:checked + .hamburger span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
-.nav-toggle:checked + .hamburger span:nth-child(2) { opacity: 0; }
-.nav-toggle:checked + .hamburger span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+.nav-toggle:focus-visible ~ header .hamburger { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav-toggle:checked ~ header .hamburger span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.nav-toggle:checked ~ header .hamburger span:nth-child(2) { opacity: 0; }
+.nav-toggle:checked ~ header .hamburger span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 
 /* The slide-out drawer holds every section link, off-canvas to the left until the hamburger opens
  * it. It works the same at every screen size — the nav links live here, never on the top bar. */
@@ -166,7 +248,10 @@ td.wrap { white-space: normal; }
  * name breaks rather than pushing the last column out of view. Numbers stay on one line because
  * they have no spaces in them, and the tight padding buys back the room the meter used to take. */
 table.dense th, table.dense td { padding: 6px 7px; white-space: normal; }
-table.dense td { overflow-wrap: anywhere; }
+table.dense td { overflow-wrap: normal; word-break: normal; }
+table.dense td .pill, table.dense td .sub, table.dense td:not(.l) { white-space: nowrap; }
+.pill.sel .sub { color: #5a4520; }
+a.pill:hover { text-decoration: none; }
 table.dense th { letter-spacing: .04em; }
 table.dense .meter { width: 46px; margin-top: 3px; }
 table.dense td.num, table.dense th.num { white-space: nowrap; }
@@ -398,6 +483,161 @@ th { background: var(--bg); color: var(--ink-faint); }
 .empty { border-color: var(--line); }
 .notice { border-left-color: var(--accent); }
 
+
+/* ========================================================================
+ * Layout: grouped nav with icons, a persistent sidebar on wide screens,
+ * a tab bar on phones, and tables that turn into cards on a narrow screen.
+ * ===================================================================== */
+:root { --side: 236px; --tabbar: 60px; }
+.ico { width: 19px; height: 19px; flex: 0 0 auto; }
+nav a { gap: 12px; padding: 10px 18px; margin: 1px 10px; border-radius: 8px; border-left: 0;
+  font-size: 14px; font-weight: 500; color: var(--ink-dim); }
+nav a .ico { color: var(--ink-faint); transition: color .15s ease; }
+nav a:hover .ico { color: var(--accent); }
+nav a.on { border-left: 0; background: rgba(200,170,110,.1);
+  box-shadow: inset 2px 0 0 var(--accent); text-shadow: none; }
+nav a.on .ico { color: var(--accent-bright); filter: drop-shadow(0 0 5px rgba(200,170,110,.45)); }
+.nav-head { padding: 0 10px 0 18px; }
+.nav-head .brand { font-size: 15px; }
+.nav-group { padding: 14px 0 4px; }
+.nav-group + .nav-group { border-top: 1px solid var(--line-soft); }
+.nav-group-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: .12em;
+  color: var(--ink-faint); padding: 0 28px 6px; font-weight: 600; }
+.nav-foot { margin-top: auto; padding: 14px 28px 18px; color: var(--ink-faint); font-size: 11px; }
+
+/* The scan-health chip: quiet when healthy, a red link straight to the failing log when not. */
+.scan-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; white-space: nowrap;
+  border-radius: 999px; padding: 4px 11px; border: 1px solid transparent; }
+.scan-chip.ok { color: var(--ink-faint); }
+.scan-chip.ok i { width: 7px; height: 7px; border-radius: 50%; background: var(--good);
+  box-shadow: 0 0 8px rgba(95,207,107,.6); display: inline-block; }
+.scan-chip.bad { color: #ffd3cf; background: rgba(255,107,97,.12); border-color: rgba(255,107,97,.45); font-weight: 500; }
+.scan-chip.bad:hover { background: rgba(255,107,97,.2); text-decoration: none; }
+.scan-chip.bad svg { width: 14px; height: 14px; color: var(--bad); }
+.hdr-right { gap: 12px; }
+
+/* Diagnostics: failing logs up top, each row addressable so the header chip can land on it. */
+.log-name { color: var(--ink-strong); font-weight: 500; }
+.log-dir { color: var(--ink-faint); font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+tr.err td { background: rgba(255,107,97,.06); }
+.log-path { color: var(--ink-faint); font-size: 11px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.pill:hover { text-decoration: none; filter: brightness(1.2); }
+tr:target td, .err-card:target { background: rgba(240,217,138,.12); }
+tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
+.log-errors { margin: 18px 0 8px; scroll-margin-top: 70px; }
+.log-errors h2 { margin-top: 0; color: #ff9b93; }
+.log-errors h2::before { color: var(--bad); text-shadow: none; }
+.err-card { background: rgba(255,107,97,.07); border: 1px solid rgba(255,107,97,.35);
+  border-left: 3px solid var(--bad); border-radius: 8px; padding: 11px 14px; margin: 0 0 9px;
+  display: grid; gap: 4px; scroll-margin-top: 70px; }
+.err-title b { color: var(--ink-strong); font-weight: 600; overflow-wrap: anywhere; }
+.err-detail { color: var(--ink); font-size: 13px; }
+[id^="log-"] { scroll-margin-top: 70px; }
+
+.pill.dungeon::first-letter, .pill.raid::first-letter, .pill.battleground::first-letter { text-transform: uppercase; }
+@media (max-width: 420px) {
+  header .bar:has(.who) .brand span { display: none; }
+  .scan-chip.bad .long { display: none; }
+}
+
+/* Wide screens: the nav is a sidebar that is always open, and the header carries only the tools. */
+@media (min-width: 1100px) {
+  body { padding-left: var(--side); }
+  nav { width: var(--side); transform: none; box-shadow: none; }
+  .nav-scrim, .nav-close, .hamburger, header .brand { display: none; }
+  .bar { max-width: none; padding: 0 28px; }
+  main { padding-top: 28px; }
+}
+
+/* Phones: a tab bar for the places most visits go; the drawer holds the rest. */
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  .hamburger { display: none; }
+  .bar { height: 50px; padding: 0 14px; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0;
+    z-index: 32; height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: linear-gradient(180deg, rgba(18,16,11,.96), rgba(10,9,7,.98)); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--accent-dim); box-shadow: 0 -8px 24px -10px rgba(0,0,0,.8); }
+  .tabbar a, .tabbar label { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; color: var(--ink-faint); font-size: 10.5px; font-weight: 500; letter-spacing: .02em; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; }
+  .tabbar .ico { width: 22px; height: 22px; }
+  .tabbar a:hover { text-decoration: none; }
+  .tabbar .on { color: var(--accent-bright); }
+  .tabbar .on .ico { filter: drop-shadow(0 0 6px rgba(200,170,110,.55)); }
+  body { padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+  main { padding: 18px 14px 32px; }
+  footer { padding: 0 14px 22px; }
+  nav { width: min(86vw, 300px); }
+  nav a { padding: 12px 18px; }
+  .scan-chip.ok .scan-text { display: none; }
+  .scan-chip.ok { padding: 4px; }
+  .who select { max-width: 46vw; padding: 7px 10px; font-size: 13px; }
+  h1 { font-size: 22px; }
+
+  .hdr-right { gap: 8px; }
+  .who select { max-width: 40vw; }
+  .scan-chip.bad { padding: 4px 9px; font-size: 11.5px; }
+  /* Charts keep a readable size and scroll sideways rather than shrinking their labels away. */
+  .chart:not(.pie), .chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-right: -14px; padding-right: 14px; }
+  .chart:not(.pie) svg, .chart-scroll svg { min-width: 560px; }
+  .dash-card .chart svg, .dash-card .chart-scroll svg { min-width: 0; }
+  .dash-card .chart, .dash-card .chart-scroll { margin-right: 0; padding-right: 0; }
+  .card .k { white-space: normal; line-height: 1.3; }
+  /* Section headings: the explanation drops under the title instead of squeezing it. */
+  h2 { flex-wrap: wrap; row-gap: 2px; margin-top: 26px; }
+  h2 .hint { flex: 1 0 100%; font-size: 12px; line-height: 1.45; }
+
+  /* Bigger tap targets. */
+  .linkbtn { padding: 6px 12px; font-size: 13px; }
+  button.primary { padding: 9px 16px; }
+  .pill { line-height: 1.6; }
+  .crumbs { font-size: 12.5px; flex-wrap: wrap; }
+  .field input[type="text"], .field select { min-width: 0; width: 100%; font-size: 16px; }
+  .field { flex: 1 1 100%; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .row { gap: 0; }
+
+  /* Stacked tables: one card per row. The first cell is the title (and the whole card opens it);
+   * the rest are label-over-value pairs in a three-up grid. */
+  .stack-wrap { overflow: visible; }
+  table.stack, table.stack tbody { display: block; }
+  table.stack thead { display: none; }
+  table.stack tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px;
+    position: relative; margin: 0 0 9px; padding: 11px 13px 12px; border: 1px solid var(--line-soft);
+    border-radius: var(--radius); background-color: var(--panel);
+    background-image: linear-gradient(180deg, rgba(255,240,205,.03), transparent 44%); }
+  table.stack tbody tr:hover { background-color: var(--panel-2); }
+  table.stack tr.live { border-color: #2a4a2b; }
+  table.stack td, table.dense.stack td { display: block; padding: 0; border: 0; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; color: var(--ink-strong); }
+  table.stack td::before { content: attr(data-label); display: block; color: var(--ink-faint); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .07em; margin-bottom: 1px; font-weight: 500; }
+  table.stack td:first-child { grid-column: 1 / -1; font-size: 15px; font-weight: 600; white-space: normal;
+    padding-bottom: 7px; border-bottom: 1px solid var(--line-soft); }
+  table.stack td:first-child::before { display: none; }
+  table.stack td:first-child a::after { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: var(--radius); }
+  table.stack td a, table.stack td .pill { position: relative; z-index: 1; }
+  table.stack td:first-child a { position: static; }
+  table.stack td .meter { margin: 4px 0 0; width: 100%; max-width: 90px; }
+  table.stack td .sub { font-size: 11px; }
+  table.stack td:empty { display: none; }
+  table.stack tr.err { border-color: rgba(255,107,97,.45); }
+  table.stack tr:target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 24px -6px rgba(200,170,110,.5); }
+  table.stack tr td, table.stack tr:target td { background: none; box-shadow: none; }
+  table.stack .log-path { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+
+  /* Wide tables that stay tables: never break a word down the page, scroll sideways instead,
+   * with the first column pinned so a row keeps its name. */
+  .scroll { margin: 0 -14px; padding: 0 14px; }
+  .scroll table:not(.stack) td, .scroll table:not(.stack) th { white-space: nowrap; overflow-wrap: normal; }
+  .scroll table:not(.stack) td.wrap { white-space: normal; min-width: 180px; }
+  .scroll table:not(.stack) td:first-child, .scroll table:not(.stack) th:first-child { position: sticky; left: -14px;
+    background: linear-gradient(90deg, var(--bg) 85%, transparent); z-index: 1; }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  .bar { padding: 0 16px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
@@ -409,13 +649,13 @@ const FAVICON =
   "%3Ccircle cx='12' cy='12' r='1.7' fill='%23f0d98a'/%3E%3C/svg%3E";
 
 /** A portal seen edge-on — the app's namesake, drawn in gold. Original mark, no imported art. */
-const BRAND_MARK = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs>
-<linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7b4"/>
+const brandMark = (id: string): string => `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs>
+<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7b4"/>
 <stop offset="1" stop-color="#b98f46"/></linearGradient></defs>
-<ellipse cx="12" cy="12" rx="6.4" ry="9" stroke="url(#pg)" stroke-width="1.6"/>
-<ellipse cx="12" cy="12" rx="9" ry="6.4" stroke="url(#pg)" stroke-width="1.1" opacity=".55"/>
-<ellipse cx="12" cy="12" rx="3" ry="6.3" stroke="url(#pg)" stroke-width="1.15" opacity=".82"/>
-<circle cx="12" cy="12" r="1.6" fill="url(#pg)"/></svg>`;
+<ellipse cx="12" cy="12" rx="6.4" ry="9" stroke="url(#${id})" stroke-width="1.6"/>
+<ellipse cx="12" cy="12" rx="9" ry="6.4" stroke="url(#${id})" stroke-width="1.1" opacity=".55"/>
+<ellipse cx="12" cy="12" rx="3" ry="6.3" stroke="url(#${id})" stroke-width="1.15" opacity=".82"/>
+<circle cx="12" cy="12" r="1.6" fill="url(#${id})"/></svg>`;
 
 export interface PageOptions {
   active?: NavKey;
@@ -445,36 +685,75 @@ export function page(title: string, body: string, opts: PageOptions = {}): strin
   const styles = (opts.styles ?? []).map((href) => `<link rel="stylesheet" href="${esc(href)}">`).join('');
   const scripts = (opts.scripts ?? []).map((src) => `<script src="${esc(src)}" defer></script>`).join('');
   const char = opts.scope ? (opts.ctx?.character ?? null) : null;
-  const nav = NAV.map(
-    (n) =>
-      `<a href="${esc(withCharacter(n.href, char))}"${
-        n.key === opts.active ? ' class="on" aria-current="page"' : ''
-      }>${n.label}</a>`,
+  const on = (key: NavKey): string => (key === opts.active ? ' class="on" aria-current="page"' : '');
+  const link = (n: NavItem): string =>
+    `<a href="${esc(withCharacter(n.href, char))}"${on(n.key)}>${icon(n.key)}<span>${esc(n.label)}</span></a>`;
+  const nav = NAV_GROUPS.map(
+    (g) => `<div class="nav-group"><div class="nav-group-title">${esc(g.title)}</div>${g.items.map(link).join('')}</div>`,
   ).join('');
-  const last = opts.ctx?.lastScan;
-  const status = last
-    ? `<span class="${last.errors ? '' : 'live'}">${last.errors ? `${last.errors} log error(s)` : 'scanning ok'}</span>
-       <span>${last.at ? `scanned ${ago(last.at)}` : 'no scan yet'}</span>`
-    : '';
+  const moreOn = !!opts.active && !TABS.includes(opts.active);
+  const tabs = TABS.map((key) => NAV.find((n) => n.key === key)!)
+    .map(
+      (n) =>
+        `<a href="${esc(withCharacter(n.href, char))}"${on(n.key)}>${icon(n.key)}<span>${esc(n.short ?? n.label)}</span></a>`,
+    )
+    .join('');
   // The switcher only belongs on pages that add characters up; a page about one session or run is
   // already about one character. Its base is this exact page (char stripped) so the choice sticks.
   const base = opts.ctx?.path ?? NAV.find((n) => n.key === opts.active)?.href ?? '/';
   const switcher = opts.scope && opts.ctx ? scopeSwitcher(opts.ctx, base) : '';
+  const brand = (id: string): string => `<a class="brand" href="/">${brandMark(id)}<span>PortalStone</span></a>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">${refresh}
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${refresh}
+<meta name="theme-color" content="#0d0c09">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="${FAVICON}">
 <title>${esc(title)} · PortalStone</title><style>${CSS}</style>${styles}${scripts}</head>
-<body><header><div class="bar">
-<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
+<body><input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
+<header><div class="bar">
 <label for="nav-toggle" class="hamburger" aria-hidden="true"><span></span><span></span><span></span></label>
-<a class="brand" href="/">${BRAND_MARK}PortalStone</a>
-<div class="hdr-right">${switcher}<div class="status">${status}</div></div>
+${brand('pg-h')}
+<div class="hdr-right">${switcher}${scanStatus(opts.ctx)}</div>
+</div></header>
 <label for="nav-toggle" class="nav-scrim" aria-hidden="true"></label>
-<nav aria-label="Primary"><div class="nav-head"><span class="nav-title">Menu</span>
-<label for="nav-toggle" class="nav-close" aria-label="Close menu">&#10005;</label></div>${nav}</nav>
-</div></header>${opts.ctx?.update ? updateBanner(opts.ctx.update) : ''}
+<nav aria-label="Primary"><div class="nav-head">${brand('pg-n')}
+<label for="nav-toggle" class="nav-close" aria-label="Close menu">&#10005;</label></div>${nav}
+<div class="nav-foot">v${esc(VERSION)}</div></nav>
+${opts.ctx?.update ? updateBanner(opts.ctx.update) : ''}
 <main>${body}</main>
-<footer>PortalStone v${esc(VERSION)} · read from your own combat logs · nothing leaves this machine</footer></body></html>`;
+<footer>PortalStone v${esc(VERSION)} · Read from your own combat logs · Nothing leaves this machine</footer>
+<div class="tabbar" role="navigation" aria-label="Quick">${tabs}<label for="nav-toggle"${
+    moreOn ? ' class="on"' : ''
+  }>${icon('more')}<span>More</span></label></div></body></html>`;
+}
+
+/**
+ * The scan-health chip in the header. A healthy scan is a quiet "Scanned 2m ago"; a failing log is
+ * a red chip that links to the failing file's row on the diagnostics page (or to the list of them,
+ * when more than one is failing), so the error is one tap from its explanation.
+ */
+export function scanStatus(ctx: Ctx | undefined): string {
+  const last = ctx?.lastScan;
+  if (!last) return '';
+  const when = last.at ? `Scanned ${ago(last.at)}` : 'No scan yet';
+  if (!last.errors) {
+    return `<span class="scan-chip ok" title="${esc(when)}"><i></i><span class="scan-text">${esc(when)}</span></span>`;
+  }
+  const failing = ctx.store
+    .logFiles()
+    .filter((l) => l.last_error)
+    .map((l) => ({ path: String(l.path), error: String(l.last_error) }));
+  const href =
+    failing.length === 1 ? `/diagnostics#${logAnchor(failing[0]!.path)}` : '/diagnostics#log-errors';
+  const label = `${num(last.errors)} <span class="long">log </span>error${last.errors === 1 ? '' : 's'}`;
+  const tip =
+    failing.length > 0
+      ? failing.map((f) => `${baseName(f.path)}: ${f.error}`).join('\n')
+      : 'Open diagnostics for details';
+  return `<a class="scan-chip bad" href="${href}" title="${esc(tip)}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>
+    <span>${label}</span></a>`;
 }
 
 /**
@@ -492,7 +771,7 @@ export function updateBanner(u: UpdateState): string {
       return `<div class="update-bar"><div class="inner">
         <span class="msg"><b>Update failed.</b></span>
         <span class="ver">${esc(u.apply.message ?? 'see the service log')}</span>
-        <span class="actions"><a href="/diagnostics">diagnostics</a></span>
+        <span class="actions"><a href="/diagnostics">Diagnostics</a></span>
       </div></div>`;
     }
     const label =
@@ -515,7 +794,7 @@ export function updateBanner(u: UpdateState): string {
   const beta = l.prerelease ? ' <span class="pill spec">beta</span>' : '';
   const action = u.installed
     ? `<form method="post" action="/api/update/apply"><button type="submit" class="linkbtn">Update &amp; restart</button></form>`
-    : `<span class="ver">run the installer to update</span>`;
+    : `<span class="ver">Run the installer to update</span>`;
   return `<div class="update-bar"><div class="inner">
     <span class="msg"><b>PortalStone v${esc(l.version)}</b> is available${beta}</span>
     <span class="ver">you're on v${esc(u.current)}</span>
@@ -543,11 +822,11 @@ export function scopeSwitcher(ctx: Ctx, base: string): string {
     `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
 
   const options = [
-    option(base, 'all characters', ctx.character === null),
+    option(base, 'All characters', ctx.character === null),
     ...roster.map((c) => option(withCharacter(base, c.key), c.name, ctx.character === c.key)),
   ];
 
-  return `<label class="who"><span class="who-label">character</span>
+  return `<label class="who"><span class="who-label">Character</span>
     <select aria-label="filter by character" onchange="if(this.value)location.href=this.value">${options.join(
       '',
     )}</select></label>`;
@@ -594,18 +873,55 @@ export function specPill(spec: string | null | undefined, title: string): string
   return ` <span class="pill spec" title="${esc(title)}">${esc(spec.toLowerCase())}</span>`;
 }
 
-/** A table whose first column is the row's identity and the rest are numbers. */
+/** The visible text of a header cell, for a stacked cell's label. */
+function headText(h: string): string {
+  return h.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Label every `<td>` of a row with its column's header, so a stacked (phone) table can print
+ * "Length 8m 16s" in each cell. Column spans are honoured; nested tables are not expected in rows.
+ */
+function labelCells(row: string, labels: string[]): string {
+  let col = 0;
+  return row.replace(/<td\b([^>]*)>/g, (_m, attrs: string) => {
+    const label = labels[col] ?? '';
+    const span = Number(/colspan="?(\d+)/.exec(attrs)?.[1] ?? 1);
+    col += span;
+    if (/data-label=/.test(attrs) || !label) return `<td${attrs}>`;
+    return `<td${attrs} data-label="${esc(label)}">`;
+  });
+}
+
+/**
+ * A table whose first column is the row's identity and the rest are numbers.
+ *
+ * Which header cells are left-aligned follows the first row's `class="l"` cells unless `left` says
+ * otherwise, so a header never sits on the opposite side of its column.
+ *
+ * `dense` tables (many columns, one row per thing you can open) turn into a stack of cards on a
+ * phone: the first cell is the card's title, every other cell is a labelled value. Anything wider
+ * scrolls sideways instead.
+ */
 export function table(
   head: string[],
   rows: string[],
-  opts: { left?: number[]; empty?: string; dense?: boolean } = {},
+  opts: { left?: number[]; empty?: string; dense?: boolean; stack?: boolean } = {},
 ): string {
   if (rows.length === 0) return `<div class="empty">${esc(opts.empty ?? 'Nothing recorded yet.')}</div>`;
-  const left = new Set(opts.left ?? [0]);
+  let left = new Set(opts.left ?? [0]);
+  if (!opts.left && rows[0]) {
+    const cells = [...rows[0].matchAll(/<td\b([^>]*)>/g)].map((m) => /class="[^"]*\bl\b/.test(m[1] ?? ''));
+    if (cells.length === head.length) left = new Set(cells.flatMap((l, i) => (l ? [i] : [])));
+    left.add(0);
+  }
   const cls = (i: number): string => (left.has(i) ? ' class="l"' : '');
-  return `<div class="scroll"><table${opts.dense ? ' class="dense"' : ''}><thead><tr>${head
+  const stack = opts.stack ?? opts.dense ?? false;
+  const labels = head.map(headText);
+  const classes = [opts.dense ? 'dense' : '', stack ? 'stack' : ''].filter(Boolean).join(' ');
+  return `<div class="scroll${stack ? ' stack-wrap' : ''}"><table${classes ? ` class="${classes}"` : ''}><thead><tr>${head
     .map((h, i) => `<th${cls(i)}>${h}</th>`)
-    .join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    .join('')}</tr></thead><tbody>${rows.map((r) => labelCells(r, labels)).join('')}</tbody></table></div>`;
 }
 
 /** Section heading with an optional trailing explanation. */

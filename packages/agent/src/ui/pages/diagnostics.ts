@@ -5,7 +5,7 @@
  * the parser calibrated to, how far it has read, and what failed. When a number looks wrong, the
  * answer is usually on this page.
  */
-import { cards, metas, page, section, table } from '../shell';
+import { baseName, cards, logAnchor, metas, page, section, table } from '../shell';
 import { ago, esc, num } from '../format';
 import type { Ctx } from '../context';
 import { itemNameConfigFromEnv, lastItemNameError } from '../../items';
@@ -30,10 +30,10 @@ function updatesSection(u: NonNullable<Ctx['update']>): string {
        <li>${status}</li>
      </ul>
      <div class="form" style="margin-top:10px">
-       <form method="post" action="/api/update/check"><button type="submit" class="linkbtn">check now</button></form>
+       <form method="post" action="/api/update/check"><button type="submit" class="linkbtn">Check now</button></form>
        <form method="post" action="/api/update/channel">
          <input type="hidden" name="channel" value="${esc(other)}">
-         <button type="submit" class="linkbtn">switch to ${esc(other)} channel</button>
+         <button type="submit" class="linkbtn">Switch to ${esc(other)} channel</button>
        </form>
      </div>`,
     'how new builds reach this machine',
@@ -44,7 +44,7 @@ export function renderDiagnostics(ctx: Ctx): string {
   const logs = ctx.store.logFiles();
   const last = ctx.lastScan;
 
-  const logRows = logs.map((l) => {
+  const logRows = [...logs].sort((a, b) => (b.last_error ? 1 : 0) - (a.last_error ? 1 : 0)).map((l) => {
     let layout = '—';
     if (l.layout) {
       try {
@@ -55,11 +55,14 @@ export function renderDiagnostics(ctx: Ctx): string {
       }
     }
     const err = l.last_error
-      ? `<span class="pill bad">${esc(l.last_error)}</span>`
+      ? `<a class="pill bad" href="#err-${logAnchor(String(l.path))}" title="${esc(l.last_error)}">${esc(
+          String(l.last_error).split(': ')[0],
+        )}</a>`
       : `<span class="pill ok">ok</span>`;
     const read = Number(l.bytes) > 0 ? Math.round((Number(l.offset) / Number(l.bytes)) * 100) : 0;
-    return `<tr>
-      <td class="l mono">${esc(l.path)}</td>
+    const path = String(l.path);
+    return `<tr id="${logAnchor(path)}"${l.last_error ? ' class="err"' : ''}>
+      <td class="l"><div class="log-name">${esc(baseName(path))}</div><div class="mono log-path" title="${esc(path)}">${esc(path)}</div></td>
       <td>${num(Number(l.bytes))}</td>
       <td>${num(Number(l.offset))} <span class="sub">${read}%</span></td>
       <td class="l">${esc(layout)}</td>
@@ -101,6 +104,26 @@ export function renderDiagnostics(ctx: Ctx): string {
     })
     .join('');
 
+  const failing = logs.filter((l) => l.last_error);
+  const errorsSection = failing.length
+    ? `<section id="log-errors" class="log-errors">
+        <h2>Log errors<span class="hint">these files could not be read on the last scan; they are retried when they change</span></h2>
+        ${failing
+          .map((l) => {
+            const path = String(l.path);
+            const [reason, ...rest] = String(l.last_error).split(': ');
+            return `<div class="err-card" id="err-${logAnchor(path)}">
+              <div class="err-title"><span class="pill bad">${esc(reason ?? 'error')}</span> <b>${esc(baseName(path))}</b></div>
+              ${rest.length ? `<div class="err-detail">${esc(rest.join(': '))}</div>` : ''}
+              <div class="mono log-dir">${esc(path)}</div>
+              <div class="sub">Last tried ${l.scanned_ms ? ago(Number(l.scanned_ms)) : 'never'} ·
+                <a href="#${logAnchor(path)}">Show in the log list</a></div>
+            </div>`;
+          })
+          .join('')}
+      </section>`
+    : '';
+
   const body = `
     <h1>Diagnostics</h1>
     ${metas([
@@ -111,6 +134,7 @@ export function renderDiagnostics(ctx: Ctx): string {
       `portalstone ${esc(VERSION)}${ctx.update ? ` (${esc(ctx.update.channel)})` : ''}`,
       `node ${esc(process.version)}`,
     ])}
+    ${errorsSection}
     ${cards([
       { k: 'log files', v: num(logs.length), lead: true },
       { k: 'installs', v: num(ctx.installs.length) },
@@ -121,8 +145,9 @@ export function renderDiagnostics(ctx: Ctx): string {
     ${ctx.update ? updatesSection(ctx.update) : ''}
     ${section(
       'combat logs',
-      table(['path', 'bytes', 'read to', 'layout', 'build', 'unknown', 'state'], logRows, {
+      table(['log file', 'bytes', 'read to', 'layout', 'build', 'unknown', 'state'], logRows, {
         left: [0, 3],
+        stack: true,
         empty: 'No logs ingested yet.',
       }),
       'layout is what the parser calibrated to, with its confidence',
@@ -158,7 +183,7 @@ export function renderDiagnostics(ctx: Ctx): string {
       })()}`,
     )}
     <div class="notice" style="margin-top:22px">SavedVariables files are read by the base adapter:
-      <a href="/addons">open the addons page</a> to see what each installed addon actually exposes before
+      <a href="/addons">Open the addons page</a> to see what each installed addon actually exposes before
       a capability adapter is written for it.</div>`;
   return page('Diagnostics', body, { active: 'diagnostics', refresh: 30, ctx });
 }

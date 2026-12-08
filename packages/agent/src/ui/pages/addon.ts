@@ -59,7 +59,7 @@ export function renderAddon(ctx: Ctx, url: URL): string | null {
   const globals = read.summaries.map((s) => s.name).join(' • ') || file.file;
 
   const head = `
-    <div class="crumbs"><a href="/addons">addons</a> <span>/</span>
+    <div class="crumbs"><a href="/addons">Addons</a> <span>/</span>
       ${path.length > 1 ? breadcrumb(id, path) : `<span>${esc(globals)}</span>`}</div>
     <h1>${esc(globals)}</h1>
     ${metas([
@@ -159,7 +159,7 @@ function overview(read: AddonRead, id: string): string {
         <input type="hidden" name="label" value="${esc(n.segment)}">
         <input type="hidden" name="unit" value="plain">
         <input type="hidden" name="kind" value="set">
-        <button type="submit" class="linkbtn">track as set</button>
+        <button type="submit" class="linkbtn">Track as set</button>
       </form></td>
     </tr>`;
   });
@@ -283,7 +283,7 @@ function trackForm(id: string, path: string[], label: string, unit: string, enti
       <input type="hidden" name="path" value="${esc(encodePath(path))}">
       <input type="hidden" name="label" value="${esc(label)}">
       <input type="hidden" name="unit" value="${esc(unit)}">
-      ${picker}<button type="submit" class="linkbtn">track</button>
+      ${picker}<button type="submit" class="linkbtn">Track</button>
     </form>`;
 }
 
@@ -353,7 +353,7 @@ function trackLeafForm(id: string, path: string[], value: number): string {
           ${option('copper', 'copper (shown as gold)')}
           ${option('seconds', 'seconds (shown as time)')}
         </select>
-        <button type="submit" class="linkbtn">start tracking</button>
+        <button type="submit" class="linkbtn">Start tracking</button>
       </form>
       <div class="sub" style="margin-top:8px">Every SavedVariables flush adds a sample. History starts now.</div>
     </div>`;
@@ -377,7 +377,7 @@ function trackSetForm(id: string, path: string[], value: LuaValue): string {
         <input type="hidden" name="unit" value="plain">
         <input type="hidden" name="kind" value="set">
         <span>Track this list as a set — ${num(value.entries.length)} members, compared at every flush</span>
-        <button type="submit" class="linkbtn">track ${esc(label)}</button>
+        <button type="submit" class="linkbtn">Track ${esc(label)}</button>
       </form>
     </div>`;
 }

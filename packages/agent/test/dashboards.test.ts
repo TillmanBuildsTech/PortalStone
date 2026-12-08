@@ -336,7 +336,7 @@ describe('dashboards: pages', () => {
     s.addDashboardCard({ dashboardId: id, metric: 'zone_kills', title: 'kills', view: 'line' });
     const html = renderDashboard(ctxFor(s), id)!;
     expect(html).toContain('does not fit');
-    expect(html).not.toContain('<path d="M');
+    expect(html.split('<main>')[1]!.split('</main>')[0]).not.toContain('<path d="M'); // the nav icons are paths too
   });
 
   it('escapes a card title rather than injecting markup', () => {
