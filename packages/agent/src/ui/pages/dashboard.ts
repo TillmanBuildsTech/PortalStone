@@ -41,11 +41,11 @@ const CREATE_FORM = `
     <div class="field"><label for="name">name</label>
       <input type="text" id="name" name="name" maxlength="60" placeholder="e.g. levelling, raid night" required></div>
     <div style="margin-top:10px">
-      <button type="submit" class="primary">create dashboard</button>
+      <button type="submit" class="primary">Create dashboard</button>
     </div>
   </form>
   <form method="post" action="/dashboards/example" style="margin-top:10px">
-    <button type="submit" class="linkbtn">or start from the example</button>
+    <button type="submit" class="linkbtn">Or start from the example</button>
   </form>`;
 
 /**
@@ -95,7 +95,7 @@ export function renderDashboards(ctx: Ctx): string {
                  <td class="l sub">${d.updated_ms ? ago(d.updated_ms) : '—'}</td>
                  <td><form method="post" action="/dashboard/delete">
                    <input type="hidden" name="id" value="${d.id}">
-                   <button type="submit" class="linkbtn" title="delete this dashboard and its cards">delete</button>
+                   <button type="submit" class="linkbtn" title="Delete this dashboard and its cards">Delete</button>
                  </form></td>
                </tr>`,
              ),
@@ -123,12 +123,12 @@ export function renderDashboard(ctx: Ctx, id: number): string | null {
        </div>`;
 
   const body = `
-    <div class="crumbs"><a href="/dashboards">dashboards</a> <span>/</span> ${esc(dashboard.name)}</div>
+    <div class="crumbs"><a href="/dashboards">Dashboards</a> <span>/</span> ${esc(dashboard.name)}</div>
     <h1>${esc(dashboard.name)}</h1>
     ${metas([
       plural(cards.length, 'card'),
       `updated ${ago(dashboard.updated_ms)}`,
-      `<a href="/dashboard/card?id=${id}">add a card</a>`,
+      `<a class="linkbtn" href="/dashboard/card?id=${id}">+ Add a card</a>`,
     ])}
     ${
       cards.length
@@ -147,7 +147,7 @@ export function renderDashboard(ctx: Ctx, id: number): string | null {
              <input type="hidden" name="id" value="${id}">
              <div class="field"><label for="rename">dashboard name</label>
                <input type="text" id="rename" name="name" maxlength="60" value="${esc(dashboard.name)}" required></div>
-             <div style="margin-top:10px"><button type="submit" class="linkbtn">save name</button></div>
+             <div style="margin-top:10px"><button type="submit" class="linkbtn">Save name</button></div>
            </form>`,
         )}
       </div>
@@ -158,7 +158,7 @@ export function renderDashboard(ctx: Ctx, id: number): string | null {
              <input type="hidden" name="id" value="${id}">
              <div class="sub">Removes this dashboard and its cards. Combat history, tracked values and
                bag drops are untouched; only the arrangement goes.</div>
-             <div style="margin-top:10px"><button type="submit" class="linkbtn">delete this dashboard</button></div>
+             <div style="margin-top:10px"><button type="submit" class="linkbtn">Delete this dashboard</button></div>
            </form>`,
         )}
       </div>
@@ -209,7 +209,7 @@ export function renderAddCard(ctx: Ctx, dashboardId: number, opts: CardFormOptio
     crumb: `<a href="/dashboard?id=${dashboardId}">${esc(dashboard.name)}</a> <span>/</span> add a card`,
     action: '/dashboard/card/add',
     hidden: `<input type="hidden" name="dashboard" value="${dashboardId}">`,
-    submit: 'add card',
+    submit: 'Add card',
     cancel: `/dashboard?id=${dashboardId}`,
     values,
     ...(opts.error ? { error: opts.error } : {}),
@@ -239,7 +239,7 @@ export function renderEditCard(ctx: Ctx, cardId: number, opts: CardFormOptions =
     action: '/dashboard/card/update',
     hidden: `<input type="hidden" name="id" value="${card.id}">
              <input type="hidden" name="dashboard" value="${dashboard.id}">`,
-    submit: 'save card',
+    submit: 'Save card',
     cancel: `/dashboard?id=${dashboard.id}`,
     values,
     ...(opts.error ? { error: opts.error } : {}),
@@ -285,7 +285,7 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
     : '<div class="empty" id="preview-placeholder">Pick a data source to see the card here.</div>';
 
   const body = `
-    <div class="crumbs"><a href="/dashboards">dashboards</a> <span>/</span> ${form.crumb}</div>
+    <div class="crumbs"><a href="/dashboards">Dashboards</a> <span>/</span> ${form.crumb}</div>
     <h1>${esc(form.heading)}</h1>
     ${metas(['pick the data, the display and the window — the preview updates as you change them'])}
     ${form.error ? `<div class="notice warn">${esc(form.error)}</div>` : ''}
@@ -349,7 +349,7 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
       ${
         trackedCount === 0
           ? `<div class="sub" style="margin-top:8px">No tracked addon values yet. Track one on
-               <a href="/addons">addons</a> and it appears in the list above.</div>`
+               <a href="/addons">Addons</a> and it appears in the list above.</div>`
           : ''
       }
     </div>`;
@@ -467,11 +467,11 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
       <span class="pill view-pill">${esc(effective)}</span>
       ${range > 0 ? `<span class="pill range" title="${esc(rangeLabel(range))}">${esc(rangeLabel(range, true))}</span>` : ''}
       <span class="dash-tools">
-        <a class="linkbtn" href="/dashboard/card/edit?id=${card.id}" title="edit this card">edit</a>
+        <a class="linkbtn" href="/dashboard/card/edit?id=${card.id}" title="Edit this card">Edit</a>
         <form method="post" action="/dashboard/card/remove">
           <input type="hidden" name="id" value="${card.id}">
           <input type="hidden" name="dashboard" value="${card.dashboard_id}">
-          <button type="submit" class="linkbtn" title="remove this card">remove</button>
+          <button type="submit" class="linkbtn" title="Remove this card">Remove</button>
         </form>
       </span>
     </div>`;

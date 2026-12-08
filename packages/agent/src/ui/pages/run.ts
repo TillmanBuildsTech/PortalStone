@@ -207,11 +207,11 @@ export function renderRun(ctx: Ctx, id: number): string | null {
     ];
   }
 
-  const sessionLink = session ? `<a href="/session?id=${session.id}">${esc(session.zone_name)}</a>` : 'session';
+  const sessionLink = session ? `<a href="/session?id=${session.id}">${esc(session.zone_name)}</a>` : 'Session';
 
   const body = `
-    <div class="crumbs"><a href="/">sessions</a> <span>/</span> ${sessionLink}
-      <span>/</span> <span>run ${index + 1} of ${siblings.length}</span></div>
+    <div class="crumbs"><a href="/">Sessions</a> <span>/</span> ${sessionLink}
+      <span>/</span> <span>Run ${index + 1} of ${siblings.length}</span></div>
     <h1>${seg.zone_name}${kindPill(seg.kind)}${
       specGuess ? specPill(specGuess.spec, specTitle(specGuess)) : ''
     }</h1>

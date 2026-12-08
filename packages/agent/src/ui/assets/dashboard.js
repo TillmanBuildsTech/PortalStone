@@ -25,6 +25,16 @@
       gridEl,
     );
 
+    // A phone gets one card per row and a read-only grid: dragging a 12-column layout with a thumb
+    // is not a thing anyone wants, and a layout changed at one column must never be saved over the
+    // real one.
+    const narrow = window.matchMedia('(max-width: 760px)').matches;
+    if (narrow) {
+      grid.column(1, 'list');
+      grid.setStatic(true);
+      gridEl.classList.add('is-narrow');
+    }
+
     let timer = null;
     const setStatus = (text, bad = false) => {
       if (!status) return;
@@ -59,6 +69,7 @@
     };
 
     grid.on('change', () => {
+      if (narrow) return;
       clearTimeout(timer);
       timer = setTimeout(save, 500);
     });

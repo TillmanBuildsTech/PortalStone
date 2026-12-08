@@ -145,14 +145,14 @@ describe('sessions page, two characters', () => {
     expect(html).toContain('Slouch Mage');
     expect(html).toContain('Dead Sadfatkid');
     // the column is only there because there is more than one character to tell apart
-    expect(html).toContain('<th>character</th>');
+    expect(html).toContain('<th class="l">character</th>');
     expect(html).toContain('2 characters');
   });
 
   it('drops the column and the other rows once a character is chosen', () => {
     const html = renderHome(ctxFor(twoCharacters(), 'Slouch Mage'));
     expect(html).toContain('<h1>Sessions · Slouch Mage</h1>');
-    expect(html).not.toContain('<th>character</th>');
+    expect(html).not.toContain('<th class="l">character</th>');
     // Session 1 is the other character's evening: not a row, not a link, not in the totals. The
     // switcher still names them, because switching to them has to stay possible.
     expect(html).not.toContain('/session?id=1');
@@ -165,7 +165,7 @@ describe('sessions page, two characters', () => {
     const one = store();
     one.replaceSessionsFrom('/logs/a.txt', 0, [snapshot(1_000_000, 1000)], { guid: 'Player-1', name: 'Solo' });
     expect(renderHome(ctxFor(one))).not.toContain('all characters');
-    expect(renderHome(ctxFor(twoCharacters()))).toContain('all characters');
+    expect(renderHome(ctxFor(twoCharacters()))).toContain('All characters');
   });
   it('shows a tracked value only on the page of the character it belongs to', () => {
     const s = logNamedCharacters();
@@ -260,7 +260,7 @@ describe('runs page, two characters', () => {
     const all = renderRuns(ctxFor(twoCharacterDungeons()));
     expect(all).toContain('Slouch Mage');
     expect(all).toContain('Dead Sadfatkid');
-    expect(all).toContain('<th>character</th>');
+    expect(all).toContain('<th class="l">character</th>');
 
     const alt = renderRuns(ctxFor(twoCharacterDungeons(), 'Slouch Mage'));
     expect(alt).toContain('<h1>Runs · Slouch Mage</h1>');

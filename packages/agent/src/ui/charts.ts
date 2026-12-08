@@ -441,7 +441,7 @@ export function pieChart(data: PieDatum[], opts: PieOptions = {}): string {
         <text x="${cx.toFixed(1)}" y="${(cy + fs + 5).toFixed(1)}" class="pie-caption" text-anchor="middle"${fsStyle}>total</text>`
     : '';
 
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'pie chart')}">
+  return `<div class="chart pie"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'pie chart')}">
     <title>${esc(opts.caption ?? 'pie chart')}</title>
     ${wedges.join('')}${center}${legend.join('')}</svg></div>`;
 }

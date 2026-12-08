@@ -137,7 +137,7 @@ export function renderPerson(ctx: Ctx, guid: string): string | null {
   const who = character ? ` on ${esc(ctx.characterName ?? character)}` : '';
 
   const body = `
-    <div class="crumbs"><a href="${withCharacter('/people', character)}">people</a> <span>/</span> <span>${esc(
+    <div class="crumbs"><a href="${withCharacter('/people', character)}">People</a> <span>/</span> <span>${esc(
       comp.name,
     )}</span></div>
     <h1>${esc(comp.name)} ${contextPill(comp.in_party, comp.in_raid)}</h1>

@@ -38,7 +38,7 @@ export function renderSensor(ctx: Ctx): string {
   );
 
   const head = `
-    <div class="crumbs"><a href="/">sessions</a> <span>/</span> <span>sensor</span></div>
+    <div class="crumbs"><a href="/">Sessions</a> <span>/</span> <span>Sensor</span></div>
     <h1>Sensor</h1>
     ${metas([
       esc(SENSOR_FILE),

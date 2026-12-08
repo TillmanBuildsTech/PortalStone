@@ -83,7 +83,7 @@ export async function renderModel(ctx: Ctx, q: ModelQuery): Promise<string> {
 function header(target: SensorCharacter | null): string {
   const crumb = target ? esc(target.meta.name) : '3D model';
   return `
-    <div class="crumbs"><a href="/">sessions</a> <span>/</span> <a href="/sensor">sensor</a> <span>/</span> <span>${crumb}</span></div>
+    <div class="crumbs"><a href="/">Sessions</a> <span>/</span> <a href="/sensor">Sensor</a> <span>/</span> <span>${crumb}</span></div>
     <h1>3D model</h1>`;
 }
 

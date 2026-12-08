@@ -51,11 +51,11 @@ export function renderRuns(ctx: Ctx, opts: { kind?: string | null } = {}): strin
       count >= 0 ? ` <span class="sub">${num(count)}</span>` : ''
     }</a>`;
   };
-  const filterRow = `<div class="chars"><span class="lbl">show</span>
-    ${filterPill(null, 'all', all.length)}
-    ${filterPill('dungeon', 'dungeons', byKind.dungeon)}
-    ${filterPill('raid', 'raids', byKind.raid)}
-    ${filterPill('battleground', 'battlegrounds', byKind.battleground)}</div>`;
+  const filterRow = `<div class="chars"><span class="lbl">Show</span>
+    ${filterPill(null, 'All', all.length)}
+    ${filterPill('dungeon', 'Dungeons', byKind.dungeon)}
+    ${filterPill('raid', 'Raids', byKind.raid)}
+    ${filterPill('battleground', 'Battlegrounds', byKind.battleground)}</div>`;
 
   const rows = runs.map((r) => {
     const t = throughputFrom(r);
@@ -77,7 +77,7 @@ export function renderRuns(ctx: Ctx, opts: { kind?: string | null } = {}): strin
       <td>${num(r.damage_taken)}</td>
       <td>${num(r.kills)}</td>
       <td>${num(r.my_deaths)}</td>
-      <td><a href="/session?id=${r.session_id}">session</a></td>
+      <td><a href="/session?id=${r.session_id}">Open</a></td>
     </tr>`;
   });
 
