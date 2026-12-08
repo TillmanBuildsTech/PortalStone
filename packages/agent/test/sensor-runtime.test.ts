@@ -263,6 +263,20 @@ describe('PortalStone at runtime', () => {
     expect(await get('PortalStoneDB.chars["Dead-Realm A"].spec.build')).toBe('0/0');
   });
 
+  it('records the zone once the client names it, and never trades it for a blank', async () => {
+    await boot();
+    // Just after loading, the client answers "" for the zone.
+    await run('zone = ""; function GetRealZoneText() return zone end; tick(3)');
+    const saved = 'PortalStoneDB.chars["Dead-Realm A"].meta.zone';
+    expect(await get(saved)).toBeNull();
+    await run('zone = "Westfall"; fire("ZONE_CHANGED_NEW_AREA")');
+    expect(await get(saved)).toBe('Westfall');
+    await run('zone = ""; fire("PLAYER_ENTERING_WORLD", false, true); tick(3)');
+    expect(await get(saved)).toBe('Westfall');
+    await run('zone = "Duskwood"; fire("TIME_PLAYED_MSG", 100, 10)');
+    expect(await get(saved)).toBe('Duskwood');
+  });
+
   it('keys a Classic Forever character by first and last name', async () => {
     await boot();
     await run(`
