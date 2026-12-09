@@ -885,7 +885,9 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           }
           const form = await readForm(req);
           const file = listAddons(installs).find((f) => f.id === (form.get('f') ?? ''));
-          const segments = decodePath(form.get('path')).slice(0, 24);
+          // The tracked page's character picker sends the character and where they are as one choice.
+          const [pickedPath, pickedEntity] = readPick(form.get('pick'));
+          const segments = decodePath(pickedPath ?? form.get('path')).slice(0, 24);
           if (!file || segments.length === 0) {
             status = 400;
             body = page(
@@ -898,21 +900,28 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           const raw = form.get('unit') ?? 'plain';
           const unit = raw === 'copper' || raw === 'seconds' ? raw : 'plain';
           const kind = form.get('kind') === 'set' ? 'set' : 'number';
-          const label = (form.get('label') || segments[segments.length - 1] || 'value').slice(0, 80);
-          // A chosen entity must be one the file actually holds, or the series would be created
+          // A chosen entity must be one the addon actually holds, or the series would be created
           // and then never sample: a typo would look like a parser bug for as long as it existed.
-          const wanted = (form.get('entity') ?? '').trim().slice(0, 80);
+          const wanted = (pickedEntity ?? form.get('entity') ?? '').trim().slice(0, 80);
+          // The picker cannot know the name in advance either, so it sends the label's stem.
+          const base = form.get('labelBase');
+          const label = (
+            base ? `${base} · ${wanted}` : form.get('label') || segments[segments.length - 1] || 'value'
+          ).slice(0, 80);
           let entity: string | null = null;
           if (wanted) {
-            const read = readAddon(file);
-            const global = read.globals.find((g) => g.name === (segments[0] ?? ''));
             const rel = segments.slice(1);
-            const keys =
-              global && isTable(global.value)
-                ? entityOptions(global.value, rel).filter(
-                    (key) => collectValues(global.value, pinEntity(rel, key)).length > 0,
-                  )
-                : [];
+            // Every account's copy: sampling follows whichever one holds the character.
+            const keys = listAddons(installs)
+              .filter((f) => f.file === file.file)
+              .flatMap((f) => {
+                const global = readAddon(f).globals.find((g) => g.name === (segments[0] ?? ''));
+                return global && isTable(global.value)
+                  ? entityOptions(global.value, rel).filter(
+                      (key) => collectValues(global.value, pinEntity(rel, key)).length > 0,
+                    )
+                  : [];
+              });
             if (!keys.includes(wanted)) {
               status = 400;
               body = page(
@@ -1107,4 +1116,15 @@ export function listening(server: Server, port: number): Promise<void> {
     server.once('error', onError);
     server.once('listening', onListening);
   });
+}
+
+/** The character picker's value: `[path, entity]` as JSON. Anything else is no choice at all. */
+function readPick(raw: string | null): [string | null, string | null] {
+  try {
+    const [path, entity] = JSON.parse(raw ?? '') as unknown[];
+    if (typeof path === 'string' && typeof entity === 'string') return [path, entity];
+  } catch {
+    // not the picker
+  }
+  return [null, null];
 }
