@@ -113,7 +113,15 @@ export function quantity(value: number | null | undefined, unit: string | null |
     return `${neg ? '-' : ''}${parts.filter(Boolean).join(' ')}`;
   }
   if (unit === 'seconds') return dur(v);
+  if (unit === 'percent') return percent(v);
   return num(v);
+}
+
+/** A percentage as people read one: 87%, 12.5%, 0.25%. The value is already in percent. */
+function percent(v: number): string {
+  const abs = Math.abs(v);
+  const digits = abs >= 100 || Number.isInteger(v) ? 0 : abs >= 1 ? 1 : 2;
+  return `${Number(v.toFixed(digits)).toLocaleString('en-US')}%`;
 }
 
 /** Short form for chart axes: 15.2g reads better than 15g 24s 49c on a tick label. */
@@ -125,6 +133,7 @@ export function quantityAxis(value: number | null | undefined, unit: string | nu
     return `${Math.abs(gold) >= 100 ? Math.round(gold) : gold.toFixed(1)}g`;
   }
   if (unit === 'seconds') return dur(v);
+  if (unit === 'percent') return percent(v);
   return compact(v);
 }
 
