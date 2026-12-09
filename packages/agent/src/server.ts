@@ -874,7 +874,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           break;
 
         case '/tracked':
-          body = renderTracked(ctx);
+          body = renderTracked(ctx, { who: url.searchParams.get('who'), id: url.searchParams.get('id') });
           break;
 
         case '/track': {
@@ -936,7 +936,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             }
             entity = wanted;
           }
-          store.addTrackedMetric({
+          const added = store.addTrackedMetric({
             addonFile: file.file,
             globalName: segments[0] ?? '',
             path: segments,
@@ -947,7 +947,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           });
           // Sample immediately so the first value appears without waiting for the next flush.
           sampleTracked(store, installs);
-          res.writeHead(303, { location: '/tracked', 'cache-control': 'no-store' });
+          res.writeHead(303, { location: `/tracked?id=${added}`, 'cache-control': 'no-store' });
           res.end();
           return;
         }
@@ -961,7 +961,9 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           const form = await readForm(req);
           const id = Number(form.get('id'));
           if (Number.isInteger(id) && id > 0) store.stopTrackedMetric(id);
-          res.writeHead(303, { location: '/tracked', 'cache-control': 'no-store' });
+          const who = form.get('who');
+          const location = who ? `/tracked?who=${encodeURIComponent(who)}` : '/tracked';
+          res.writeHead(303, { location, 'cache-control': 'no-store' });
           res.end();
           return;
         }

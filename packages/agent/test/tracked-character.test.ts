@@ -90,16 +90,37 @@ afterAll(() => {
   store.close();
 });
 
+const get = async (path: string) => (await fetch(`${base}${path}`)).text();
+const firstSeries = () => get(`/tracked?id=${store.trackedMetrics()[0]!.id}`);
+
+describe('finding a tracked value', () => {
+  it('goes from the character, to their values, to one series', async () => {
+    const picker = await get('/tracked');
+    expect(picker).not.toContain('recent flushes');
+    const who = picker.match(/href="(\/tracked\?who=[^"]*)">Old-Timer/)![1]!;
+    const list = await get(who);
+    expect(list).not.toContain('recent flushes');
+    const series = await get(list.match(/href="(\/tracked\?id=\d+)">Level/)![1]!);
+    expect(series).toContain('recent flushes');
+    expect(series).toContain(`href="${who}"`);
+  });
+
+  it('lands on the picker from a link to something gone', async () => {
+    expect(await get('/tracked?id=999')).toContain('pick a character');
+    expect(await get('/tracked?who=nobody')).toContain('pick a character');
+  });
+});
+
 describe('a tracked value about one character', () => {
   it('names them, says it stopped updating, and offers the others', async () => {
-    const html = await (await fetch(`${base}/tracked`)).text();
+    const html = await firstSeries();
     expect(html).toContain('Old Timer</span>');
     expect(html).toContain('Not updating.');
     expect(html).toContain('Fresh Face — 45</option>');
   });
 
   it('starts a series for the character picked, from whichever account holds them', async () => {
-    const html = await (await fetch(`${base}/tracked`)).text();
+    const html = await firstSeries();
     const unescape = (s: string) => s.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
     const form = html.slice(html.lastIndexOf('<form', html.indexOf('name="pick"')));
     const sent = Object.fromEntries(
@@ -114,5 +135,6 @@ describe('a tracked value about one character', () => {
     expect(res.status).toBe(303);
     const added = store.trackedMetrics().find((m) => m.label === 'Level · Fresh Face')!;
     expect(store.latestSample(added.id)?.value).toBe(45);
+    expect(res.headers.get('location')).toBe(`/tracked?id=${added.id}`);
   });
 });

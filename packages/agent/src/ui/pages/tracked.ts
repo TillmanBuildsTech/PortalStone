@@ -19,14 +19,68 @@ import { isTable } from '../../../../core/src/savedvars/lua';
 import { collectValues, entityOptions, pinEntity } from '../../../../core/src/savedvars/shape';
 import { diffMembers, parseMembers, parsePath, toNumber, type Member } from '../../tracking';
 import { itemIdFromString } from '../../items';
-import { sameCharacter } from '../../characters';
+import { isCharacter, normalizedCharacter, sameCharacter } from '../../characters';
+import { readSensor, SENSOR_FILE } from '../../sensor';
 import type { TrackedMetricRow, TrackedSampleRow } from '../../store';
 import { encodePath } from './addon';
 
-export function renderTracked(ctx: Ctx): string {
-  const store = ctx.store;
-  const metrics = store.trackedMetrics();
-  const files = listAddons(ctx.installs);
+/** `?who=` for the series that belong to no single character: sums, and account-wide values. */
+const SHARED = '*';
+
+interface Group {
+  /** what `?who=` carries */
+  key: string;
+  name: string;
+  metrics: TrackedMetricRow[];
+}
+
+/**
+ * Every character, each with the series about them. A character the logs have seen is listed even
+ * with nothing tracked, so the one you play is never missing; one only an addon knows is listed
+ * under the addon's name for them.
+ */
+function groupByCharacter(ctx: Ctx, metrics: TrackedMetricRow[]): Group[] {
+  const roster = ctx.store.characters();
+  const names = roster.map((c) => c.name);
+  const sensorGuids = new Map(readSensor(ctx.installs).chars.map((c) => [c.key, c.meta.guid] as const));
+  const groups = new Map<string, Group>(
+    roster.map((c) => [c.key, { key: c.key, name: c.name, metrics: [] }]),
+  );
+  const shared: Group = { key: SHARED, name: 'Shared and totals', metrics: [] };
+
+  for (const m of metrics) {
+    const name = m.entity ?? subjectOf(m, parsePath(m.path), names)?.name;
+    if (!name) {
+      shared.metrics.push(m);
+      continue;
+    }
+    // The sensor's name for a character and the log's can differ outright, so its guid decides.
+    const guid = m.addon_file === SENSOR_FILE ? (sensorGuids.get(name) ?? null) : null;
+    const seen = roster.find((c) => isCharacter(c, { name, guid }));
+    const key = seen?.key ?? `addon:${normalizedCharacter(name)}`;
+    const group = groups.get(key) ?? { key, name, metrics: [] };
+    group.metrics.push(m);
+    groups.set(key, group);
+  }
+
+  // `unknown` is the logs' placeholder for sessions with no character, not someone to pick.
+  return [...groups.values(), shared].filter((g) => g.metrics.length > 0 || (g !== shared && g.key !== 'unknown'));
+}
+
+const groupHref = (g: Group): string => `/tracked?who=${encodeURIComponent(g.key)}`;
+
+/** A label without the character's name on the end: the page it sits on already says whose it is. */
+function shortLabel(m: TrackedMetricRow): string {
+  const suffix = m.entity ? ` · ${m.entity}` : '';
+  return suffix && m.label.endsWith(suffix) ? m.label.slice(0, -suffix.length) : m.label;
+}
+
+/**
+ * Three levels, so no page has to carry every series at once: pick a character, then one of the
+ * values tracked for them, then its chart and history. A stale or unknown link lands on the picker.
+ */
+export function renderTracked(ctx: Ctx, query: { who?: string | null; id?: string | null } = {}): string {
+  const metrics = ctx.store.trackedMetrics();
 
   if (metrics.length === 0) {
     return page(
@@ -46,73 +100,126 @@ export function renderTracked(ctx: Ctx): string {
     );
   }
 
-  const allSamples = new Map(metrics.map((m) => [m.id, store.samples(m.id, 400)]));
-  const totalSamples = [...allSamples.values()].reduce((a, list) => a + list.length, 0);
-  const lastFlush = Math.max(...[...allSamples.values()].map((list) => list[list.length - 1]?.ts_ms ?? 0));
+  const groups = groupByCharacter(ctx, metrics);
+  const metric = metrics.find((m) => String(m.id) === query.id);
+  if (metric) return seriesPage(ctx, metric, groups.find((g) => g.metrics.includes(metric))!);
+  const group = groups.find((g) => g.key === query.who);
+  return group ? characterPage(ctx, group) : pickerPage(ctx, groups, metrics.length);
+}
 
-  // Names are looked up once for every item in every set sample on the page.
-  const itemIds = metrics
-    .filter((m) => m.kind === 'set')
-    .flatMap((m) => (allSamples.get(m.id) ?? []).flatMap((s) => parseMembers(s.members).map((x) => itemIdFromString(x.v))))
-    .filter((id): id is number => id !== null);
-  const details = store.itemNameDetails(itemIds);
-  const names = new Map([...details].map(([id, d]) => [id, d.name]));
-
-  const characters = store.characters().map((c) => c.name);
-
-  const bodies = metrics.map((m) => {
-    const samples = allSamples.get(m.id) ?? [];
-    const latest = samples[samples.length - 1];
-    const file = files.find((f) => f.file === m.addon_file);
-    const segments = parsePath(m.path);
-    const source = file
-      ? `<a href="/addon?f=${file.id}&path=${encodePath(segments)}">${esc(m.label)}</a>`
-      : `<span class="pill bad">${esc(m.addon_file)} not installed</span>`;
-
-    // A series about one character says whose it is; an unpinned one says it is a sum, because the
-    // sum of two characters' money is a number neither of them can spend.
-    const subject = subjectOf(m, segments, characters);
-    const who = subject
-      ? `<span class="pill sel">${esc(subject.name)}</span>`
-      : segments.includes('*')
-        ? '<span class="pill">all entities</span>'
-        : '';
-    const header = `<h2 style="margin-top:34px">${esc(m.label)} ${who}
-        <span class="hint">${
-          m.kind === 'set' ? 'set · members per flush' : m.unit === 'copper' ? 'copper · shown as gold' : m.unit
-        }</span>
-        <span style="margin-left:auto">
-          <form method="post" action="/untrack" style="display:inline">
-            <input type="hidden" name="id" value="${m.id}">
-            <button type="submit" class="linkbtn" title="Stop tracking this property. Its history is kept.">Stop</button>
-          </form>
-        </span>
-      </h2>`;
-
-    const meta = metas([
-      `from ${source} in <span class="mono">${esc(m.addon_file)}</span>`,
-      plural(samples.length, 'sample'),
-      latest ? `last flush ${when(latest.ts_ms)} (${ago(latest.ts_ms)})` : null,
-      m.kind === 'set' || !latest || latest.instances <= 1 ? null : `sum of ${num(latest.instances)} values`,
-    ]);
-
-    const copies = files.filter((f) => f.file.toLowerCase() === m.addon_file.toLowerCase());
-    const picker = subject ? characterPicker(m, copies, subject) : '';
-    return `<section>${header}${meta}${picker}${instanceChoices(m, copies, segments)}${
-      m.kind === 'set' ? setBody(m, samples, names, details) : numberBody(m, samples)
-    }</section>`;
+function pickerPage(ctx: Ctx, groups: Group[], total: number): string {
+  const rows = groups.map((g) => {
+    const last = Math.max(0, ...g.metrics.map((m) => ctx.store.latestSample(m.id)?.ts_ms ?? 0));
+    return `<tr>
+      <td class="l"><a href="${esc(groupHref(g))}">${esc(g.name)}</a></td>
+      <td>${num(g.metrics.length)}</td>
+      <td>${last ? ago(last) : '—'}</td>
+    </tr>`;
   });
-
   return page(
     'Tracked',
     `<h1>Tracked values</h1>
-     ${metas([
-       plural(metrics.length, 'property', 'properties'),
-       plural(totalSamples, 'sample'),
-       lastFlush ? `last flush ${ago(lastFlush)}` : 'no flushes yet',
-       `<a href="/addons">add another</a>`,
-     ])}
-     ${bodies.join('')}
+     ${metas([plural(total, 'property', 'properties'), `<a href="/addons">add another</a>`])}
+     ${section('pick a character', table(['character', 'tracked', 'last flush'], rows, { dense: true }))}`,
+    { active: 'tracked', refresh: 60, ctx },
+  );
+}
+
+function characterPage(ctx: Ctx, group: Group): string {
+  const rows = group.metrics.map((m) => {
+    const [previous, latest] = lastTwo(ctx.store.samples(m.id, 2));
+    let current = '—';
+    let change = '—';
+    if (latest && m.kind === 'set') {
+      const members = parseMembers(latest.members);
+      current = plural(members.length, 'member');
+      if (previous) {
+        const d = diffMembers(parseMembers(previous.members), members);
+        change = num(d.added.length + d.removed.length + d.changed.length);
+      }
+    } else if (latest) {
+      current = quantity(latest.value, m.unit);
+      if (previous) change = delta(latest.value - previous.value, m.unit);
+    }
+    return `<tr>
+      <td class="l"><a href="/tracked?id=${m.id}">${esc(shortLabel(m))}</a></td>
+      <td>${current}</td>
+      <td>${change}</td>
+      <td>${latest ? ago(latest.ts_ms) : '—'}</td>
+    </tr>`;
+  });
+  const body = rows.length
+    ? table(['value', 'current', 'last change', 'last flush'], rows, { dense: true })
+    : emptyState(
+        `Nothing is tracked for ${esc(group.name)} yet.`,
+        `Track a value from <a href="/addons">Addons</a>, or open another character's and add the same one for ${esc(group.name)}.`,
+      );
+  return page(
+    `Tracked · ${group.name}`,
+    `<div class="crumbs"><a href="/tracked">Tracked</a><span>/</span><span>${esc(group.name)}</span></div>
+     <h1>${esc(group.name)}</h1>
+     ${metas([plural(group.metrics.length, 'property', 'properties'), `<a href="/addons">add another</a>`])}
+     ${section('tracked', body, rows.length ? 'pick one for its chart and history' : undefined)}`,
+    { active: 'tracked', refresh: 60, ctx },
+  );
+}
+
+function lastTwo(samples: TrackedSampleRow[]): [TrackedSampleRow | undefined, TrackedSampleRow | undefined] {
+  return [samples[samples.length - 2], samples[samples.length - 1]];
+}
+
+function seriesPage(ctx: Ctx, m: TrackedMetricRow, group: Group): string {
+  const store = ctx.store;
+  const files = listAddons(ctx.installs);
+  const samples = store.samples(m.id, 400);
+  const latest = samples[samples.length - 1];
+  const file = files.find((f) => f.file === m.addon_file);
+  const segments = parsePath(m.path);
+  const source = file
+    ? `<a href="/addon?f=${file.id}&path=${encodePath(segments)}">${esc(m.label)}</a>`
+    : `<span class="pill bad">${esc(m.addon_file)} not installed</span>`;
+
+  // A series about one character says whose it is; an unpinned one says it is a sum, because the
+  // sum of two characters' money is a number neither of them can spend.
+  const subject = subjectOf(m, segments, store.characters().map((c) => c.name));
+  const who = subject
+    ? `<span class="pill sel">${esc(subject.name)}</span>`
+    : segments.includes('*')
+      ? '<span class="pill">all entities</span>'
+      : '';
+
+  const meta = metas([
+    `from ${source} in <span class="mono">${esc(m.addon_file)}</span>`,
+    m.kind === 'set' ? 'set · members per flush' : m.unit === 'copper' ? 'copper · shown as gold' : m.unit,
+    plural(samples.length, 'sample'),
+    latest ? `last flush ${when(latest.ts_ms)} (${ago(latest.ts_ms)})` : null,
+    m.kind === 'set' || !latest || latest.instances <= 1 ? null : `sum of ${num(latest.instances)} values`,
+    `<form method="post" action="/untrack" style="display:inline">
+       <input type="hidden" name="id" value="${m.id}">
+       <input type="hidden" name="who" value="${esc(group.key)}">
+       <button type="submit" class="linkbtn" title="Stop tracking this property. Its history is kept.">Stop</button>
+     </form>`,
+  ]);
+
+  const copies = files.filter((f) => f.file.toLowerCase() === m.addon_file.toLowerCase());
+  const picker = subject ? characterPicker(m, copies, subject) : '';
+  let body: string;
+  if (m.kind === 'set') {
+    const ids = samples
+      .flatMap((s) => parseMembers(s.members).map((x) => itemIdFromString(x.v)))
+      .filter((id): id is number => id !== null);
+    const details = store.itemNameDetails(ids);
+    body = setBody(m, samples, new Map([...details].map(([id, d]) => [id, d.name])), details);
+  } else {
+    body = numberBody(m, samples);
+  }
+
+  return page(
+    `Tracked · ${m.label}`,
+    `<div class="crumbs"><a href="/tracked">Tracked</a><span>/</span>
+       <a href="${esc(groupHref(group))}">${esc(group.name)}</a><span>/</span><span>${esc(shortLabel(m))}</span></div>
+     <h1>${esc(shortLabel(m))} ${who}</h1>
+     ${meta}${picker}${instanceChoices(m, copies, segments)}${body}
      <div class="notice" style="margin-top:30px">
        Samples are keyed by the moment the game wrote the file, so re-scanning cannot duplicate a point.
        To get a new point mid-session, <span class="mono">/reload</span> in game; otherwise each login and
