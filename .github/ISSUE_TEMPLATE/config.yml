@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User guide
+    url: https://tillmanbuildstech.github.io/PortalStone/
+    about: Installing PortalStone and every page of the app, with screenshots.
+  - name: Report a security problem
+    url: https://github.com/TillmanBuildsTech/PortalStone/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.

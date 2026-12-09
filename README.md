@@ -11,9 +11,8 @@
 
 **See what your World of Warcraft sessions actually looked like.** PortalStone reads the combat log
 and addon data the game already writes to your PC, keeps the history, and shows it in your browser.
-Your data stays on your computer: no account, no upload.
-
-PortalStone is in beta.
+Your data stays on your computer: no account, no upload. Free and open source under the
+[MIT License](LICENSE).
 
 <a href="https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-Setup.exe"><img alt="Download the PortalStone app for Windows" src="assets/brand/download-app.svg" height="84"></a>
 <a href="https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-addon.zip"><img alt="Download the PortalStone in-game addon" src="assets/brand/download-addon.svg" height="84"></a>
@@ -164,3 +163,19 @@ your history too, delete `%LOCALAPPDATA%\PortalStone`.
 
 See [docs/DEVELOPING.md](docs/DEVELOPING.md). To run PortalStone as an always-on Windows service,
 see [docs/SERVICE.md](docs/SERVICE.md).
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report security problems
+privately as described in [SECURITY.md](SECURITY.md). What changed in each release is in
+[CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+PortalStone is released under the [MIT License](LICENSE). It includes third-party code and a
+font-derived wordmark under their own licenses, listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+World of Warcraft, Warcraft and Blizzard Entertainment are trademarks or registered trademarks of
+Blizzard Entertainment, Inc. in the U.S. and/or other countries. PortalStone is an independent fan
+project. It is not affiliated with, endorsed by or sponsored by Blizzard Entertainment, and it
+includes no Blizzard game art. It only reads files the game writes to your own PC and never
+changes the game or its files.
