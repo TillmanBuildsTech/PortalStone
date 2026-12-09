@@ -21,7 +21,9 @@ import type { BagDrop } from '../../core/src/bags';
 // 7: the companion roster (who you were grouped with) is derived from affiliation bits older reads
 // discarded, so it cannot be backfilled from stored rows — one full re-read populates it.
 // 8: idle sessions get their character, and the loading screen's "UNKNOWN AREA" is no longer a zone.
-const DETAIL_SCHEMA = '8';
+// 9: a session's totals include its boss fights. Older reads left every encounter out of the
+// session row and its ability tables, and only the log has the numbers to put them back.
+const DETAIL_SCHEMA = '9';
 
 
 const SCHEMA = `

@@ -5,7 +5,7 @@
  * the parser calibrated to, how far it has read, and what failed. When a number looks wrong, the
  * answer is usually on this page.
  */
-import { preReleaseToggle, baseName, cards, logAnchor, metas, page, section, table } from '../shell';
+import { preReleaseToggle, baseName, failingCount, cards, logAnchor, metas, page, section, table } from '../shell';
 import { ago, esc, num } from '../format';
 import type { Ctx } from '../context';
 import { itemNameConfigFromEnv, lastItemNameError } from '../../items';
@@ -39,6 +39,7 @@ function updatesSection(u: NonNullable<Ctx['update']>): string {
 export function renderDiagnostics(ctx: Ctx): string {
   const logs = ctx.store.logFiles();
   const last = ctx.lastScan;
+  const failingTotal = failingCount(ctx);
 
   const logRows = [...logs].sort((a, b) => (b.last_error ? 1 : 0) - (a.last_error ? 1 : 0)).map((l) => {
     let layout = '—';
@@ -127,7 +128,7 @@ export function renderDiagnostics(ctx: Ctx): string {
     ${metas([
       `last scan ${last.at ? ago(last.at) : 'never'}`,
       `${num(last.entries)} log file(s) checked`,
-      last.errors ? `<span class="pill bad">${num(last.errors)} error(s)</span>` : '<span class="pill ok">no errors</span>',
+      failingTotal ? `<span class="pill bad">${num(failingTotal)} error(s)</span>` : '<span class="pill ok">no errors</span>',
       `<span class="mono">${esc(ctx.dbPath)}</span>`,
       `portalstone ${esc(VERSION)}${ctx.update ? ` (${esc(ctx.update.channel)})` : ''}`,
       `node ${esc(process.version)}`,

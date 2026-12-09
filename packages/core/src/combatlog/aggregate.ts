@@ -708,14 +708,20 @@ export class Aggregator {
   }
 
   /**
-   * Where an event is counted. The encounter bag (when a pull is open) or the session bag, plus
-   * the zone segment, so a session can report both "the evening" and "the ten minutes in Warsong
-   * Gulch" from one pass. The segment is a second sink, not a second parse.
+   * Where an event is counted. Always the session bag ("what did this evening cost me" includes
+   * the boss), the encounter bag when a pull is open, and the zone segment, so a session can report
+   * "the evening", "the Herod pull" and "the ten minutes in Warsong Gulch" from one pass. The extra
+   * bags are more sinks, not more parses.
+   *
+   * The session bag used to be skipped while a pull was open, which left every boss fight out of
+   * the session's damage, deaths and abilities: a dungeon that was all one encounter read as 0.
    */
   private sinkBags(s: SessionResult): Bag[] {
-    const primary = this.enc ? this.enc.bag : s.open;
+    const bags = [s.open];
+    if (this.enc) bags.push(this.enc.bag);
     const seg = s.zones[s.zones.length - 1];
-    return seg ? [primary, seg.bag] : [primary];
+    if (seg) bags.push(seg.bag);
+    return bags;
   }
 
   /**
