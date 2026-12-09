@@ -4,32 +4,61 @@ title: Tracked
 
 # Tracked
 
-**Values you have chosen to follow over time**, such as gold per character, gold across all your
-characters, level or item level. You pick them on the [Addons](addons.md) page.
+**Values you have chosen to follow over time**, such as gold, level, played time, XP or item level,
+for each character. You pick them on the [Addons](addons.md) page.
 
-<!-- Screenshot coming soon: save it as docs/images/screens/tracked.webp and add it here. -->
-> A screenshot of this page is coming soon.
+A value only gets a new reading when the game writes its addon data: when you **log out, exit or
+type `/reload`**. A flat line means nothing changed between logins, not that PortalStone stopped
+reading.
 
-## What it shows
+## Pick a character
 
-Each tracked value gets a chart with **one point per SavedVariables flush**, which is each time the
-game writes addon data: when you log out, exit or type `/reload`. A flat line means nothing changed
-between logins, not that PortalStone stopped reading.
+![The Tracked page: a list of characters with how many values each has](../images/screens/tracked.webp)
 
-Below the chart, **recent flushes** lists each reading with the change since the one before.
+The first page lists every character, with how many values are tracked for it and when its data
+was last written (**last flush**). **Shared and totals** holds values that belong to no single
+character, such as a total across all of them. **Add another** takes you to [Addons](addons.md).
 
-You can track two kinds of value:
+Click a character to see its values.
 
-- **Numbers**, such as gold, level or a count. These are charted over time.
-- **Sets**, such as the items in your equipment slots. PortalStone shows what was in the set at each
-  flush and what was added or removed since the last one.
+## A character's values
 
-## How to use it
+![One character's tracked values: item level, played, XP and gold](../images/screens/tracked-character.webp)
+
+Each row is one tracked value, with its **current** reading, its **last change** and when it was
+last written. Click a value for its chart and history.
+
+## One value
+
+![The Gold page for one character: tiles, a line chart and recent flushes](../images/screens/tracked-value.webp)
+
+**The line under the title** says where the value comes from (the addon, its file and the property),
+its unit, how many readings there are, and when the last one was taken.
+
+**The tiles** show the current value, the change since the previous reading, the change since
+tracking began, and the number of readings.
+
+**Series** charts one point per reading.
+
+**Recent flushes** lists each reading, newest first, with the change from the one before. *Values*
+is how many entries were added up to make that reading, usually 1.
+
+### What you can do here
+
+- **Another character:** pick a character from the list and click **Track** to follow the same
+  value for them too.
+- **Stop:** stops taking new readings. The history is kept, and tracking the same value again
+  resumes it.
+- **Get a reading now:** type `/reload` in game.
+
+## Tracking something new
 
 1. Open [Addons](addons.md) and click an addon, such as *PortalStoneDB*.
-2. Find the number or list you want and click **Track** (or **Track as set** for a list).
-3. Log out or `/reload` in game. The first point appears on this page.
+2. Find the number you want and click **Track**. If the addon keeps it per character, pick the
+   character first. For a list, such as your equipped items, click **Track as set**: PortalStone
+   then shows what was added or removed at each reading instead of a chart.
+3. Log out or `/reload` in game. The first reading appears here.
 
-Tracked values are also available as cards on your [Dashboards](dashboards.md).
+Tracked values can also be added as cards on your [Dashboards](dashboards.md).
 
 [← Dashboards](dashboards.md) · [Addons →](addons.md)

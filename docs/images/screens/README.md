@@ -9,6 +9,3 @@ Screenshots for the user guide (`docs/guide/`), published on GitHub Pages.
   - other players' character names (PvP, People, and any session or run page that lists them);
   - the QR code and LAN address on **Connect a phone**;
   - Windows paths that contain your user name (the database path on **Diagnostics**).
-
-Pages still waiting for a screenshot have an HTML comment where it goes, for example in
-`docs/guide/tracked.md`.
