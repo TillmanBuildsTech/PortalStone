@@ -9,15 +9,14 @@ You need Windows 10 or 11 and World of Warcraft. PortalStone is built and tested
 
 ## 1. Download
 
-From the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases), take the newest
-version of these two files:
+Download both files. These links always give you the newest version:
 
 | Download | What it is |
 | --- | --- |
-| `PortalStone-Setup-<version>.exe` | The app |
-| `PortalStone-addon-<version>.zip` | The in-game addon (recommended) |
+| [`PortalStone-Setup.exe`](https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-Setup.exe) | The app |
+| [`PortalStone-addon.zip`](https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-addon.zip) | The in-game addon (recommended) |
 
-You do not need the "Source code" files or `portalstone-<version>.zip`.
+They are also the **Get the app** and **Get the addon** buttons at the top of every page.
 
 ## 2. Install the addon
 
@@ -34,7 +33,7 @@ Skipping the addon? Then type `/combatlog` each time you log in. Sessions still 
 
 ## 3. Install the app
 
-1. Run `PortalStone-Setup-<version>.exe`. If Windows warns that it is from an unknown publisher,
+1. Run `PortalStone-Setup.exe`. If Windows warns that it is from an unknown publisher,
    choose **More info**, then **Run anyway**.
 2. Follow the wizard and check the World of Warcraft folder it found.
 3. Finish. Your browser opens at <http://127.0.0.1:48120>.

@@ -13,7 +13,10 @@
   <header class="topbar">
     <label for="nav-toggle" class="menu-btn" aria-hidden="true">☰</label>
     <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/portalstone-lockup.svg' | relative_url }}" alt="PortalStone" height="30"></a>
-    <a class="gh" href="https://github.com/{{ site.repository }}/releases">Download</a>
+    <nav class="downloads" aria-label="Downloads">
+      <a class="gh" href="https://github.com/{{ site.repository }}/releases/download/downloads/PortalStone-Setup.exe" title="The newest PortalStone app for Windows">Get the app</a>
+      <a class="gh" href="https://github.com/{{ site.repository }}/releases/download/downloads/PortalStone-addon.zip" title="The newest in-game addon">Get the addon</a>
+    </nav>
   </header>
   <nav class="sidebar">
     {% for group in site.data.nav %}
