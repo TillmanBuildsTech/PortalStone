@@ -16,7 +16,8 @@ function file(name: string, text: string): string {
 function totalDamage(res: IngestResult): number {
   if (!res.ok) throw new Error(`expected ok ingest, got ${res.reason}: ${res.detail}`);
   return res.sessions.reduce(
-    (a, s) => a + s.open.damageDone + s.encounters.reduce((b, e) => b + e.damageDone, 0),
+    // The session bag includes its encounters: adding them again would count the boss twice.
+    (a, s) => a + s.open.damageDone,
     0,
   );
 }
@@ -296,5 +297,22 @@ describe('ingest — incremental tailing', () => {
     if (!second.ok) return;
     expect(totalDamage(second)).toBe(7000);
     expect(second.partialTail).toBe(false);
+  });
+});
+
+describe('ingest — a session includes its boss fights', () => {
+  it('counts encounter damage, damage taken and deaths in the session totals too', async () => {
+    const path = file('session-includes-encounter.txt', makeLog({ ...BASE, format: 'forever' }));
+    const res = await ingest({ path });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const s = res.sessions[0]!;
+    const enc = s.encounters[0]!;
+    expect(enc.damageDone).toBe(21000);
+    // The whole log is one pull, so the evening and the pull must agree, not read 0 and 21000.
+    expect(s.open.damageDone).toBe(enc.damageDone);
+    expect(s.open.damageTaken).toBe(enc.damageTaken);
+    expect(s.open.myDeaths).toBe(1);
+    expect(s.open.topAbilities.reduce((a, b) => a + b.amount, 0)).toBe(21000);
   });
 });

@@ -229,7 +229,38 @@ export function refuseRequest(
   return null;
 }
 
+/**
+ * What the browser sees while the listener re-binds after a LAN toggle. Polls until the server is
+ * back and the switch has finished, then returns to /connect. Without script it falls back to a
+ * plain refresh a few seconds later, by which time the re-bind is long done.
+ */
+export function lanSwitchPage(on: boolean): string {
+  const what = on ? 'Turning LAN access on' : 'Turning LAN access off';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="4;url=/connect">
+<title>${what}</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0c09;color:#e8dcc0;font:16px system-ui,sans-serif}</style>
+</head><body><p>${what}…</p>
+<script>
+(function () {
+  var tries = 0;
+  function poll() {
+    fetch('/api/lan', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (s) { if (!s.switching) location.replace('/connect'); else retry(); })
+      .catch(retry);
+  }
+  function retry() { if (++tries < 40) setTimeout(poll, 250); else location.replace('/connect'); }
+  setTimeout(poll, 250);
+})();
+</script></body></html>`;
+}
+
 export function startServer(store: Store, installs: InstallInfo[], opts: ServerOptions): Server {
+  // True from a LAN toggle until the listener has been re-bound. The page that follows the toggle
+  // polls it, so the browser only goes back to /connect once something is listening again.
+  let lanSwitching = false;
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     // Read live each request: the LAN toggle can flip (and rebind the listener) at any time, and
     // the allowlist must track it — empty when off, this machine's LAN IPs when on.
@@ -1007,6 +1038,11 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
         }
 
         case '/api/lan': {
+          if (req.method === 'GET') {
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(JSON.stringify({ enabled: opts.lan.state().enabled, switching: lanSwitching }));
+            return;
+          }
           if (req.method !== 'POST') {
             status = 405;
             body = page('Method not allowed', '<h1>405</h1><p>POST to change LAN access.</p>', { active: 'connect' });
@@ -1015,13 +1051,23 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           const form = await readForm(req);
           const on = form.get('lan') === 'on';
           // Answer first, then flip: setEnabled rebinds the listener and drops open connections —
-          // this one included — so doing it inline would cut the reply off mid-flight. The browser
-          // follows the redirect to /connect on the (possibly re-bound) listener a moment later.
-          res.writeHead(303, { location: '/connect', 'cache-control': 'no-store' });
-          res.end();
+          // this one included — so doing it inline would cut the reply off mid-flight.
+          //
+          // The answer is a small waiting page, not a redirect: a 303 sent the browser straight back
+          // to /connect while the listener was down, and about half the time it landed in the gap
+          // and showed the browser's own "connection refused" page. The page polls GET /api/lan and
+          // moves on once the new listener answers with the switch finished.
+          lanSwitching = true;
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(lanSwitchPage(on));
           res.on('finish', () => {
             setImmediate(() => {
-              void opts.lan.setEnabled(on).catch((err) => console.error('lan toggle failed:', err));
+              opts.lan
+                .setEnabled(on)
+                .catch((err) => console.error('lan toggle failed:', err))
+                .finally(() => {
+                  lanSwitching = false;
+                });
             });
           });
           return;
@@ -1041,6 +1087,13 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             if (art && bytes) {
               res.writeHead(200, { 'content-type': art.type, 'cache-control': 'no-store' });
               res.end(bytes);
+              return;
+            }
+            // Every page asks for the backdrop, and most machines have none: an empty answer keeps
+            // that from logging a 404 in the console on every page load.
+            if (url.pathname === '/art/background') {
+              res.writeHead(204, { 'cache-control': 'no-store' });
+              res.end();
               return;
             }
             status = 404;

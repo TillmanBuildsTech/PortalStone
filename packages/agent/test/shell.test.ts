@@ -53,6 +53,16 @@ describe('header scan chip', () => {
     expect(diag).toContain('nothing fitted');
   });
 
+  it('stays red after a rescan that skipped the unchanged failing log', () => {
+    const bad = '/a/WoWCombatLog-1.txt';
+    const ctx = ctxWith([{ path: bad, error: 'layout_unknown: x' }]);
+    // The 60s rescan does not re-read an unchanged file, so it reports no errors of its own.
+    ctx.lastScan = { at: Date.now(), entries: 1, errors: 0 };
+    expect(scanStatus(ctx)).toContain(`href="/diagnostics#${logAnchor(bad)}"`);
+    expect(renderDiagnostics(ctx)).toContain('1 error(s)');
+    expect(renderDiagnostics(ctx)).not.toContain('no errors');
+  });
+
   it('links to the list of failures when more than one log fails', () => {
     const ctx = ctxWith([
       { path: '/a/WoWCombatLog-1.txt', error: 'layout_unknown: x' },

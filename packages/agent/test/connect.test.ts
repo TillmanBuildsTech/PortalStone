@@ -1,3 +1,4 @@
+import { lanSwitchPage } from '../src/server';
 import { describe, expect, it } from 'vitest';
 import { renderConnect } from '../src/ui/pages/connect';
 import type { Ctx } from '../src/ui/context';
@@ -38,5 +39,16 @@ describe('renderConnect', () => {
     const html = renderConnect(ctx, { lan: true, addresses: ['192.168.1.42', '10.0.0.5'], port: 48120 });
     expect(html).toContain('http://192.168.1.42:48120/'); // primary (private, first)
     expect(html).toContain('http://10.0.0.5:48120/'); // alternate
+  });
+});
+
+describe('lanSwitchPage', () => {
+  it('waits for the re-bound listener instead of redirecting into the gap', () => {
+    const html = lanSwitchPage(true);
+    expect(html).toContain('Turning LAN access on');
+    expect(html).toContain("fetch('/api/lan'");
+    expect(html).toContain("location.replace('/connect')");
+    // without script, a refresh late enough that the re-bind has finished
+    expect(html).toContain('<meta http-equiv="refresh" content="4;url=/connect">');
   });
 });

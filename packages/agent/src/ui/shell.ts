@@ -728,6 +728,24 @@ ${opts.ctx?.update ? updateBanner(opts.ctx.update) : ''}
   }>${icon('more')}<span>More</span></label></div></body></html>`;
 }
 
+/** Logs whose last read failed. Stored per file, so it outlives the scan that found the failure. */
+export function failingLogs(ctx: Ctx): { path: string; error: string }[] {
+  // A page rendered without a store (a unit test of one page) has no logs to report on.
+  if (!ctx.store) return [];
+  return ctx.store
+    .logFiles()
+    .filter((l) => l.last_error)
+    .map((l) => ({ path: String(l.path), error: String(l.last_error) }));
+}
+
+/**
+ * How many logs are failing right now. The last scan's own count is not enough: a rescan skips an
+ * unchanged file, failing or not, so it reports 0 errors a minute later while the log still fails.
+ */
+export function failingCount(ctx: Ctx): number {
+  return Math.max(failingLogs(ctx).length, ctx.lastScan?.errors ?? 0);
+}
+
 /**
  * The scan-health chip in the header. A healthy scan is a quiet "Scanned 2m ago"; a failing log is
  * a red chip that links to the failing file's row on the diagnostics page (or to the list of them,
@@ -737,16 +755,14 @@ export function scanStatus(ctx: Ctx | undefined): string {
   const last = ctx?.lastScan;
   if (!last) return '';
   const when = last.at ? `Scanned ${ago(last.at)}` : 'No scan yet';
-  if (!last.errors) {
+  const failing = failingLogs(ctx);
+  const errors = failingCount(ctx);
+  if (!errors) {
     return `<span class="scan-chip ok" title="${esc(when)}"><i></i><span class="scan-text">${esc(when)}</span></span>`;
   }
-  const failing = ctx.store
-    .logFiles()
-    .filter((l) => l.last_error)
-    .map((l) => ({ path: String(l.path), error: String(l.last_error) }));
   const href =
     failing.length === 1 ? `/diagnostics#${logAnchor(failing[0]!.path)}` : '/diagnostics#log-errors';
-  const label = `${num(last.errors)} <span class="long">log </span>error${last.errors === 1 ? '' : 's'}`;
+  const label = `${num(errors)} <span class="long">log </span>error${errors === 1 ? '' : 's'}`;
   const tip =
     failing.length > 0
       ? failing.map((f) => `${baseName(f.path)}: ${f.error}`).join('\n')
