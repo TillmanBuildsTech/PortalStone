@@ -43,6 +43,11 @@ import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView,
 import { sampleTracked } from './tracking';
 import { renderTrackDialog, trackPreview } from './ui/pages/trackDialog';
 import { renderDataNode } from './ui/pages/addonData';
+import { paramsFromJson, pickView, previewHtml, queryValuesFrom, renderQuery, resultHtml, statusHtml, viewsHtml, viewsForKind } from './ui/pages/addonQuery';
+import { runOnFile } from './query/service';
+import { queryPool } from './query/pool';
+import { sampleQuery } from './query/sample';
+import { latestBySeries, listSeries, seriesSamples } from './series';
 import { listAddons, readAddon } from './addons';
 import { collectValues, entityOptions, pinEntity } from '../../core/src/savedvars/shape';
 import { isTable } from '../../core/src/savedvars/lua';
@@ -107,6 +112,11 @@ async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
  * "Also show on" from the track dialog: a line card per new series on each chosen dashboard. Only
  * ids of dashboards that exist are used, so a stale form cannot create orphan cards.
  */
+/** The Query tab's address for a file (and optionally an account copy and a saved query). */
+function queryUrl(fileId: string, acct: string | null, q: number | null): string {
+  return `/addon?f=${encodeURIComponent(fileId)}&view=query${acct ? `&acct=${encodeURIComponent(acct)}` : ''}${q ? `&q=${q}` : ''}`;
+}
+
 function addTrackedCards(store: Store, dashboardIds: string[], metricIds: number[], title: string): void {
   const boards = new Set(store.dashboards().map((d) => d.id));
   for (const raw of new Set(dashboardIds)) {
@@ -1109,6 +1119,155 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           res.writeHead(303, { location, 'cache-control': 'no-store' });
           res.end();
           return;
+        }
+
+        case '/api/query/run': {
+          type = 'application/json; charset=utf-8';
+          if (req.method !== 'POST') {
+            status = 405;
+            body = JSON.stringify({ ok: false, error: { code: 'method', message: 'POST a query to run it.' } });
+            break;
+          }
+          let payload: unknown;
+          try {
+            payload = await readJson(req);
+          } catch {
+            status = 400;
+            body = JSON.stringify({ ok: false, error: { code: 'json', message: 'invalid json' } });
+            break;
+          }
+          const params = paramsFromJson((payload ?? {}) as Record<string, unknown>);
+          const file = listAddons(installs).find((f) => f.id === (params.get('f') ?? ''));
+          if (!file) {
+            status = 404;
+            body = JSON.stringify({ ok: false, error: { code: 'gone', message: 'That addon file no longer exists.' } });
+            break;
+          }
+          const values = queryValuesFrom(params);
+          const result = await runOnFile(store, installs, file, values.expression, values.accounts);
+          body = JSON.stringify({
+            ok: result.ok,
+            kind: result.ok ? result.kind : null,
+            elapsedMs: result.elapsedMs,
+            error: result.ok ? null : result.error,
+            statusHtml: statusHtml(result),
+            resultHtml: resultHtml(result),
+            viewsHtml: viewsHtml(result, values.display),
+            previewHtml: previewHtml(store, result, values),
+          });
+          break;
+        }
+
+        case '/addon/query/run': {
+          if (req.method !== 'POST') {
+            redirect('/addons');
+            return;
+          }
+          const form = await readForm(req);
+          const file = listAddons(installs).find((f) => f.id === (form.get('f') ?? ''));
+          if (!file) {
+            status = 404;
+            body = notFound('No addon with that id. It may have been removed or renamed.');
+            break;
+          }
+          const values = queryValuesFrom(form);
+          const result = await runOnFile(store, installs, file, values.expression, values.accounts);
+          const at = new URL(queryUrl(file.id, form.get('acct'), values.q), url);
+          body = renderQuery(ctx, at, { values, res: result }) ?? notFound('That addon file no longer exists.');
+          break;
+        }
+
+        case '/query/save': {
+          if (req.method !== 'POST') {
+            redirect('/addons');
+            return;
+          }
+          const form = await readForm(req);
+          const file = listAddons(installs).find((f) => f.id === (form.get('f') ?? ''));
+          if (!file) {
+            status = 404;
+            body = notFound('No addon with that id. It may have been removed or renamed.');
+            break;
+          }
+          const values = queryValuesFrom(form);
+          const asNew = form.get('asNew') === '1';
+          const at = new URL(queryUrl(file.id, form.get('acct'), values.q), url);
+          const result = await runOnFile(store, installs, file, values.expression, values.accounts);
+          const problem = !values.name
+            ? 'Give the query a name, so you can find it on dashboards.'
+            : !result.ok
+              ? `The query does not run yet: ${result.error.message}`
+              : values.display && !(viewsForKind(result.kind, result.result) as string[]).includes(values.display)
+                ? `A ${result.kind} result cannot be shown as ${values.display}. Pick one of: ${viewsForKind(result.kind, result.result).join(', ')}.`
+                : null;
+          if (problem || !result.ok) {
+            status = 400;
+            body = renderQuery(ctx, at, { values, res: result, error: problem ?? 'The query does not run yet.' }) ?? notFound('That addon file no longer exists.');
+            break;
+          }
+          const display = pickView(result.kind, result.result, values.display);
+          const id = store.saveQuery({
+            id: asNew ? null : values.q,
+            name: values.name,
+            sourceFile: file.file,
+            expression: values.expression,
+            accounts: values.accounts,
+            kind: result.kind,
+            unit: values.unit,
+            display,
+            record: values.record,
+            surfaces: values.surfaces,
+          });
+          // Record the first point now, so the dashboard card has something to show.
+          const saved = store.query(id)!;
+          await sampleQuery(store, saved, listAddons(installs), queryPool(), { force: true });
+          const boards = new Set(store.dashboards().map((d) => d.id));
+          for (const raw of new Set(values.dashboards)) {
+            const dashboardId = Number(raw);
+            if (!boards.has(dashboardId)) continue;
+            store.addDashboardCard({ dashboardId, metric: `query:${id}`, title: values.name, view: display, ...DEFAULT_SIZE[display] });
+          }
+          redirect(`${queryUrl(file.id, form.get('acct'), id)}&saved=1`);
+          return;
+        }
+
+        case '/query/delete': {
+          if (req.method !== 'POST') {
+            redirect('/addons');
+            return;
+          }
+          const form = await readForm(req);
+          const id = Number(form.get('id'));
+          if (Number.isInteger(id) && id > 0) store.deleteQuery(id);
+          const f = form.get('f');
+          redirect(f && listAddons(installs).some((x) => x.id === f) ? queryUrl(f, null, null) : '/addons');
+          return;
+        }
+
+        case '/api/queries':
+          type = 'application/json; charset=utf-8';
+          body = JSON.stringify(
+            store.queries().map((q) => ({ ...q, surfaces: JSON.parse(q.surfaces) as string[], latest: store.latestQuerySample(q.id) ?? null })),
+          );
+          break;
+
+        case '/api/series': {
+          type = 'application/json; charset=utf-8';
+          const series = listSeries(store, installs, {
+            addon: url.searchParams.get('addon') ?? undefined,
+            character: url.searchParams.get('character') ?? undefined,
+            comparable: url.searchParams.get('comparable') === '1',
+          });
+          const latest = latestBySeries(store, series.map((x) => x.id));
+          body = JSON.stringify(series.map((x) => ({ ...x, latest: latest.get(x.id) ?? null })));
+          break;
+        }
+
+        case '/api/series/samples': {
+          type = 'application/json; charset=utf-8';
+          const since = Number(url.searchParams.get('since'));
+          body = JSON.stringify(seriesSamples(store, url.searchParams.get('id') ?? '', Number.isFinite(since) && since > 0 ? since : null));
+          break;
         }
 
         case '/addon': {

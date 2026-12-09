@@ -332,6 +332,7 @@ svg .pie-caption { fill: var(--ink-faint); font-size: 9px; text-transform: upper
 .dash-stat { font-size: 32px; line-height: 1.15; color: var(--ink-strong);
   font-variant-numeric: tabular-nums; margin: 12px 0 4px; }
 .dash-note { color: var(--ink-faint); font-size: 11.5px; margin-top: auto; padding-top: 8px; }
+.dash-text { font-size: 20px; line-height: 1.3; color: var(--ink-strong); margin: 12px 0 4px; overflow-wrap: anywhere; }
 .form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin: 14px 0; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > label { color: var(--ink-faint); font-size: 10.5px; text-transform: uppercase;

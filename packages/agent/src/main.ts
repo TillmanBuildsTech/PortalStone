@@ -30,6 +30,8 @@ import { Store } from './store';
 import { VERSION, isReleaseVersion } from '../../core/src/version';
 import { selfCheck } from './selfcheck';
 import { parseMembers, sampleTracked } from './tracking';
+import { queryPool } from './query/pool';
+import { sampleQueries } from './query/sample';
 import { itemIdsIn, refreshItemNames } from './items';
 import { ensureSensorMetrics, readSensor } from './sensor';
 import { lanAddresses, primaryLanAddress } from './net';
@@ -145,6 +147,17 @@ async function main(): Promise<void> {
       if (trackedReason.get(s.metric.id) === s.reason) continue;
       trackedReason.set(s.metric.id, s.reason!);
       console.log(`  tracked: ${s.metric.label} not sampled — ${s.reason}`);
+    }
+    // Saved queries: also once per flush, in the query worker so a slow one cannot stall the scan.
+    for (const r of await sampleQueries(store, installs, queryPool())) {
+      const key = -r.query.id; // negative ids keep queries apart from tracked metrics in the same map
+      if (r.recorded) {
+        console.log(`  query: ${r.query.name} = ${r.value ?? r.query.kind}`);
+        trackedReason.delete(key);
+      } else if (r.reason !== 'already stored for this flush' && trackedReason.get(key) !== r.reason) {
+        trackedReason.set(key, r.reason!);
+        console.log(`  query: ${r.query.name} not sampled — ${r.reason}`);
+      }
     }
     // Item names are optional and cached: this only asks for ids still unknown, a few per scan.
     const itemIds = store

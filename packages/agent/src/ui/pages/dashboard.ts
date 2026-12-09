@@ -12,7 +12,7 @@ import type { Ctx } from '../context';
 import { hiddenMetricIds } from '../owners';
 import { columnChart, lineChart, pieChart } from '../charts';
 import { emptyState, metas, page, section, table } from '../shell';
-import { ago, esc, num, pct, plural } from '../format';
+import { ago, esc, num, pct, plural, when } from '../format';
 import type { DashboardCardRow } from '../../store';
 import {
   DEFAULT_SIZE,
@@ -30,11 +30,13 @@ import {
   metricCatalog,
   metricScope,
   rangeLabel,
+  shapeLabel,
   viewFits,
   colorForUnit,
   type CardData,
   type CardView,
   type MetricDef,
+  type Unit,
 } from '../dashboardData';
 
 const CREATE_FORM = `
@@ -281,9 +283,7 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
       (group) => `<optgroup label="${esc(group.label)}">${(byGroup.get(group.id) ?? [])
         .map(
           (m) =>
-            `<option value="${esc(m.id)}"${m.id === form.values.metric ? ' selected' : ''}>${esc(m.label)} — ${
-              m.shape === 'time' ? 'over time' : 'by category'
-            }</option>`,
+            `<option value="${esc(m.id)}"${m.id === form.values.metric ? ' selected' : ''}>${esc(m.label)} — ${shapeLabel(m.shape)}</option>`,
         )
         .join('')}</optgroup>`,
     )
@@ -499,8 +499,8 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
       Date.now(),
       metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs, ctx.store),
     );
-    body = `${coerced ? `<div class="notice warn" style="margin:8px 0">${esc(view)} does not fit a ${
-      metric.shape === 'time' ? 'metric measured over time' : 'metric split into categories'
+    body = `${coerced ? `<div class="notice warn" style="margin:8px 0">${esc(view)} does not fit ${
+      metric.shape === 'time' ? 'a metric measured over time' : metric.shape === 'split' ? 'a metric split into categories' : `a ${metric.shape} result`
     } — showing ${esc(VIEWS.find((v) => v.id === effective)?.label ?? effective)} instead.</div>` : ''}
       ${cardBody(data, effective, w, h)}`;
   }
@@ -510,10 +510,19 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
   )}">${head}<div class="dash-body">${body}</div></section>`;
 }
 
-function cardBody(data: CardData, view: CardView, w: number, h: number): string {
+export function cardBody(data: CardData, view: CardView, w: number, h: number): string {
   const unit = data.metric.unit;
   const { width, height } = chartSize(w, h);
   const caption = data.metric.label;
+
+  if (data.metric.shape === 'text') {
+    if (!data.text) return `<div class="empty">Nothing recorded${data.rangeMinutes > 0 ? ` in ${esc(rangeLabel(data.rangeMinutes))}` : ''}.</div>`;
+    return `<div class="dash-text">${esc(data.text.value)}</div><div class="sub">as of ${esc(when(data.text.ts))}</div>`;
+  }
+  if (data.metric.shape === 'rows') {
+    if (!data.rows || data.rows.rows.length === 0) return '<div class="empty">Nothing recorded yet.</div>';
+    return rowsTable(data.rows.columns, data.rows.rows, unit, h);
+  }
 
   if (data.points.length === 0) {
     return `<div class="empty">Nothing recorded${
@@ -608,6 +617,18 @@ function tableBody(data: CardData, w: number, h: number): string {
       empty: 'Nothing recorded for this yet.',
     }) + more
   );
+}
+
+/** A query's rows as a table: numbers formatted in the query's unit, everything else as text. */
+export function rowsTable(columns: string[], rows: Record<string, unknown>[], unit: Unit, h = 40): string {
+  const limit = Math.max(2, Math.min(200, Math.floor((h * 92 - 92) / 27)));
+  const shown = rows.slice(0, limit);
+  const cell = (v: unknown): string =>
+    typeof v === 'number' ? formatUnit(v, unit) : v === null || v === undefined ? '' : typeof v === 'object' ? esc(JSON.stringify(v)) : esc(String(v));
+  const body = shown.map((r) => `<tr>${columns.map((c, i) => `<td${i === 0 ? ' class="l"' : ''}>${cell(r[c])}</td>`).join('')}</tr>`);
+  const numeric = columns.map((c, i) => (shown.every((r) => typeof r[c] !== 'number') ? i : -1)).filter((i) => i >= 0);
+  const more = rows.length > shown.length ? `<div class="sub" style="margin-top:6px">showing ${num(shown.length)} of ${num(rows.length)} rows</div>` : '';
+  return table(columns, body, { left: numeric, empty: 'No rows.' }) + more;
 }
 
 /** A long zone name eats a bar chart's axis; the tooltip keeps the whole thing. */

@@ -236,6 +236,43 @@ CREATE TABLE IF NOT EXISTS tracked_sample (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tracked_sample_flush ON tracked_sample (metric_id, source_mtime_ms);
 CREATE INDEX IF NOT EXISTS idx_tracked_sample_ts ON tracked_sample (metric_id, ts_ms DESC);
 
+-- A saved query: one JSONata expression over ONE addon's SavedVariables file. Its results are
+-- recorded once per flush (like tracked values) and surface as series for dashboards and reports.
+CREATE TABLE IF NOT EXISTS addon_query (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  source_file TEXT NOT NULL,
+  expression TEXT NOT NULL,
+  -- 'combine' (sum/merge every account copy) or 'newest' (only the newest copy)
+  accounts TEXT NOT NULL DEFAULT 'combine',
+  -- number | breakdown | rows | text, as of the last successful run
+  kind TEXT NOT NULL DEFAULT 'number',
+  unit TEXT NOT NULL DEFAULT 'plain',
+  display TEXT NOT NULL DEFAULT 'stat',
+  -- 1 = keep a sample per flush (history); 0 = only the latest result
+  record INTEGER NOT NULL DEFAULT 1,
+  -- JSON array of where it shows: 'addon' (pinned on the addon page), 'tracked', 'sessions'
+  surfaces TEXT NOT NULL DEFAULT '[]',
+  recipe TEXT,
+  last_error TEXT,
+  last_run_ms INTEGER,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS addon_query_sample (
+  query_id INTEGER NOT NULL REFERENCES addon_query(id) ON DELETE CASCADE,
+  ts_ms INTEGER NOT NULL,
+  source_mtime_ms INTEGER NOT NULL,
+  -- the number, or a breakdown's total; null for rows and text
+  value REAL,
+  -- the whole result as JSON, at most 64 KB
+  result TEXT,
+  UNIQUE (query_id, source_mtime_ms)
+);
+CREATE INDEX IF NOT EXISTS idx_addon_query_sample_ts ON addon_query_sample (query_id, ts_ms DESC);
+
 -- Player-versus-player, one row per event: this is a log of encounters, not a counter, because the
 -- question is "who keeps killing me" and that needs names with times.
 CREATE TABLE IF NOT EXISTS pvp_event (
@@ -451,6 +488,36 @@ export interface TrackedMetricRow {
   entity: string | null;
   enabled: number;
   created_ms: number;
+}
+
+/** A saved query over one addon's data. */
+export interface AddonQueryRow {
+  id: number;
+  name: string;
+  source_file: string;
+  expression: string;
+  accounts: 'combine' | 'newest';
+  kind: 'number' | 'breakdown' | 'rows' | 'text';
+  unit: string;
+  display: string;
+  record: number;
+  /** JSON array of surface names */
+  surfaces: string;
+  recipe: string | null;
+  last_error: string | null;
+  last_run_ms: number | null;
+  enabled: number;
+  created_ms: number;
+  updated_ms: number;
+}
+
+export interface AddonQuerySampleRow {
+  query_id: number;
+  ts_ms: number;
+  source_mtime_ms: number;
+  value: number | null;
+  /** JSON of the full result */
+  result: string | null;
 }
 
 /** One PvP event as stored: the opponent, when, where, and with what. */
@@ -1819,6 +1886,116 @@ export class Store {
     return this.db
       .prepare('SELECT * FROM tracked_sample WHERE metric_id = ? ORDER BY ts_ms DESC LIMIT 1')
       .get(metricId) as unknown as TrackedSampleRow | undefined;
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+   * Saved queries. One addon file each; results are recorded per flush like tracked samples.
+   * ------------------------------------------------------------------------------------------- */
+
+  queries(opts: { includeDisabled?: boolean } = {}): AddonQueryRow[] {
+    return this.db
+      .prepare(`SELECT * FROM addon_query ${opts.includeDisabled ? '' : 'WHERE enabled = 1'} ORDER BY created_ms, id`)
+      .all() as unknown as AddonQueryRow[];
+  }
+
+  query(id: number): AddonQueryRow | undefined {
+    return this.db.prepare('SELECT * FROM addon_query WHERE id = ?').get(id) as unknown as AddonQueryRow | undefined;
+  }
+
+  /** Insert (no id) or update a query. Changing the expression or file keeps the history: the
+   *  user is refining the same question, and old samples stay readable. Returns the id. */
+  saveQuery(q: {
+    id?: number | null;
+    name: string;
+    sourceFile: string;
+    expression: string;
+    accounts: 'combine' | 'newest';
+    kind: AddonQueryRow['kind'];
+    unit: string;
+    display: string;
+    record: boolean;
+    surfaces: string[];
+    recipe?: string | null;
+  }): number {
+    const now = Date.now();
+    const surfaces = JSON.stringify(q.surfaces);
+    if (q.id && this.query(q.id)) {
+      this.db
+        .prepare(
+          `UPDATE addon_query SET name = ?, source_file = ?, expression = ?, accounts = ?, kind = ?, unit = ?,
+             display = ?, record = ?, surfaces = ?, recipe = COALESCE(?, recipe), enabled = 1, updated_ms = ? WHERE id = ?`,
+        )
+        .run(q.name, q.sourceFile, q.expression, q.accounts, q.kind, q.unit, q.display, q.record ? 1 : 0, surfaces, q.recipe ?? null, now, q.id);
+      return q.id;
+    }
+    const info = this.db
+      .prepare(
+        `INSERT INTO addon_query (name, source_file, expression, accounts, kind, unit, display, record, surfaces, recipe, enabled, created_ms, updated_ms)
+         VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`,
+      )
+      .run(q.name, q.sourceFile, q.expression, q.accounts, q.kind, q.unit, q.display, q.record ? 1 : 0, surfaces, q.recipe ?? null, now, now);
+    return Number(info.lastInsertRowid);
+  }
+
+  /** Delete a query and its samples. Dashboard cards that read it show "no longer exists". */
+  deleteQuery(id: number): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM addon_query_sample WHERE query_id = ?').run(id);
+      this.db.prepare('DELETE FROM addon_query WHERE id = ?').run(id);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /** One result per flush. Returns false when this flush is already stored. */
+  recordQuerySample(s: { queryId: number; tsMs: number; sourceMtimeMs: number; value: number | null; result: string | null }): boolean {
+    const info = this.db
+      .prepare('INSERT OR IGNORE INTO addon_query_sample (query_id, ts_ms, source_mtime_ms, value, result) VALUES (?,?,?,?,?)')
+      .run(s.queryId, s.tsMs, s.sourceMtimeMs, s.value, s.result);
+    return Number(info.changes) > 0;
+  }
+
+  /** Keep only the newest sample (a query that does not record history). */
+  pruneQuerySamples(queryId: number): void {
+    this.db
+      .prepare(
+        `DELETE FROM addon_query_sample WHERE query_id = ? AND rowid NOT IN
+           (SELECT rowid FROM addon_query_sample WHERE query_id = ? ORDER BY ts_ms DESC LIMIT 1)`,
+      )
+      .run(queryId, queryId);
+  }
+
+  /** Samples oldest first, at most `limit` of the newest, optionally since a time. */
+  querySamples(queryId: number, sinceMs: number | null = null, limit = 400): AddonQuerySampleRow[] {
+    const rows = this.db
+      .prepare('SELECT * FROM addon_query_sample WHERE query_id = ? AND ts_ms >= ? ORDER BY ts_ms DESC LIMIT ?')
+      .all(queryId, sinceMs ?? 0, limit) as unknown as AddonQuerySampleRow[];
+    return rows.reverse();
+  }
+
+  latestQuerySample(queryId: number): AddonQuerySampleRow | undefined {
+    return this.db
+      .prepare('SELECT * FROM addon_query_sample WHERE query_id = ? ORDER BY ts_ms DESC LIMIT 1')
+      .get(queryId) as unknown as AddonQuerySampleRow | undefined;
+  }
+
+  /** The newest source mtime already recorded, so a scan can skip a flush it has seen. */
+  latestQueryMtime(queryId: number): number | null {
+    const row = this.db
+      .prepare('SELECT MAX(source_mtime_ms) AS m FROM addon_query_sample WHERE query_id = ?')
+      .get(queryId) as { m: number | null } | undefined;
+    return row?.m ?? null;
+  }
+
+  setQueryStatus(id: number, lastError: string | null, lastRunMs: number): void {
+    this.db.prepare('UPDATE addon_query SET last_error = ?, last_run_ms = ? WHERE id = ?').run(lastError, lastRunMs, id);
+  }
+
+  setQueryKind(id: number, kind: AddonQueryRow['kind']): void {
+    this.db.prepare('UPDATE addon_query SET kind = ? WHERE id = ?').run(kind, id);
   }
 
   /* ---------------------------------------------------------------------------------------------

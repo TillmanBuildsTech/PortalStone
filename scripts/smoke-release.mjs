@@ -27,6 +27,26 @@ const port = await new Promise((done) => {
   });
 });
 
+// The bundled query worker answers a query on its own, before anything else is tested.
+{
+  const { Worker } = await import('node:worker_threads');
+  const lua = join(root, 'Smoke.lua');
+  writeFileSync(lua, 'SmokeDB = { ["chars"] = { ["A"] = { ["money"] = 3 }, ["B"] = { ["money"] = 4 } } }\n');
+  const w = new Worker(join(built, 'query-worker.mjs'));
+  const res = await new Promise((done, fail) => {
+    const t = setTimeout(() => fail(new Error('query worker did not answer')), 10_000);
+    w.once('message', (m) => { clearTimeout(t); done(m.res); });
+    w.once('error', fail);
+    w.postMessage({ id: 1, req: { expression: '$sum(SmokeDB.chars.*.money)', files: [{ path: lua, account: 'X', mtimeMs: 1, bytes: 80 }], accounts: 'combine', hidden: [] } });
+  });
+  await w.terminate();
+  if (!res?.ok || res.result !== 7) {
+    console.error('smoke: query worker FAILED', res);
+    process.exit(1);
+  }
+  console.log('smoke: the bundled query worker runs queries');
+}
+
 mkdirSync(join(wow, '_retail_'), { recursive: true });
 cpSync(built, target, { recursive: true });
 cpSync(built, from, { recursive: true });

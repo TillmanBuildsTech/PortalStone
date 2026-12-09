@@ -60,6 +60,21 @@ const result = await build({
   define: { __PORTALSTONE_VERSION__: JSON.stringify(version) },
 });
 
+// The query worker runs in its own thread (packages/agent/src/query/pool.ts), so it is its own file
+// beside the bundle: a user's query can be killed without taking the app down with it.
+const worker = await build({
+  entryPoints: [join(root, 'packages/agent/src/query/worker.ts')],
+  outfile: join(outDir, 'query-worker.mjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node24',
+  sourcemap: 'linked',
+  legalComments: 'none',
+  logLevel: 'warning',
+  metafile: true,
+});
+
 /**
  * The server reads these off disk at startup rather than importing them: two of them are vendored
  * from node_modules, and the dashboard builder is a browser script that must not be bundled.
@@ -110,6 +125,7 @@ const inputs = Object.keys(result.metafile.inputs).length;
 console.log(`portalstone: release build v${version} → ${outDir}`);
 console.log(`  portalstone.mjs        ${kb(bundleBytes)} (${inputs} input modules)`);
 console.log(`  portalstone.mjs.map    ${kb(mapBytes)}`);
+console.log(`  query-worker.mjs       ${kb(await sizeOf(join(outDir, 'query-worker.mjs')))} (${Object.keys(worker.metafile.inputs).length} input modules)`);
 console.log(assetLines.join('\n'));
 console.log(`  updater.mjs            ${kb(await sizeOf(join(outDir, 'updater.mjs')))}`);
 console.log(`  portalstone.cmd, LICENSE, THIRD-PARTY-NOTICES.md`);
