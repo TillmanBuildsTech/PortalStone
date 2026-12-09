@@ -17,7 +17,7 @@
  * No HTML lives here: pages render, this computes.
  */
 import type { AddonQueryRow, SessionRow, Store, TrackedMetricRow, ZoneAggregateRow } from '../store';
-import { keyOwner, parseResult } from '../series';
+import { keyOwner, listSeries, parseResult, seriesSamples, type Series } from '../series';
 import type { InstallInfo } from '../discover';
 import { isCharacter } from '../characters';
 import { readSensor, SENSOR_FILE } from '../sensor';
@@ -62,7 +62,7 @@ export function metricScope(
  * `text` (a query that answers in words) and `rows` (a query that returns a table) only come from
  * saved queries: text shows as one line, rows only as a table.
  */
-export type MetricShape = 'time' | 'split' | 'text' | 'rows';
+export type MetricShape = 'time' | 'split' | 'text' | 'rows' | 'compare';
 export type CardView = 'stat' | 'bar' | 'pie' | 'line' | 'table' | 'text';
 export type CardSpan = 1 | 2;
 export type Unit = 'damage' | 'healing' | 'count' | 'seconds' | 'copper' | 'percent' | 'plain';
@@ -88,7 +88,7 @@ export interface CardPoint {
 export interface MetricDef {
   id: string;
   label: string;
-  group: 'combat' | 'places' | 'bags' | 'tracked' | 'queries';
+  group: 'combat' | 'places' | 'bags' | 'tracked' | 'queries' | 'compare';
   shape: MetricShape;
   unit: Unit;
   /** what a stat card leads with: the last reading, or the sum of the categories */
@@ -103,7 +103,20 @@ export interface MetricDef {
   text?(store: Store, sinceMs: number | null): { value: string; ts: number } | null;
   /** rows metrics: the newest table in the window */
   rows?(store: Store, sinceMs: number | null): QueryRows | null;
+  /** compare metrics: each series' points in the window */
+  multi?(store: Store, sinceMs: number | null, scope?: MetricScope | null): CompareLine[];
 }
+
+/** One series on a compare card. */
+export interface CompareLine {
+  series: Series;
+  color: string;
+  points: { t: number; value: number }[];
+}
+
+/** Series colours on a compare card, in order. Distinct from each other on the dark theme. */
+export const SERIES_COLORS = ['#6ea8fe', '#ffd166', '#56d364', '#ff7b9c', '#bc8cff', '#ffa657'];
+export const COMPARE_MAX = 6;
 
 export interface QueryRows {
   columns: string[];
@@ -194,6 +207,7 @@ export function isCardView(s: string): s is CardView {
 export function viewsFor(shape: MetricShape): CardView[] {
   if (shape === 'text') return ['text'];
   if (shape === 'rows') return ['table'];
+  if (shape === 'compare') return ['line', 'bar', 'table'];
   return shape === 'time' ? ['stat', 'line', 'bar', 'table'] : ['stat', 'bar', 'pie', 'table'];
 }
 
@@ -204,12 +218,13 @@ export function viewFits(shape: MetricShape, view: CardView): boolean {
 export function defaultView(shape: MetricShape): CardView {
   if (shape === 'text') return 'text';
   if (shape === 'rows') return 'table';
+  if (shape === 'compare') return 'line';
   return shape === 'time' ? 'line' : 'bar';
 }
 
 /** How a shape reads in a picker. */
 export function shapeLabel(shape: MetricShape): string {
-  return shape === 'time' ? 'over time' : shape === 'split' ? 'by category' : shape === 'text' ? 'text' : 'rows';
+  return shape === 'time' ? 'over time' : shape === 'split' ? 'by category' : shape === 'compare' ? 'series side by side' : shape === 'text' ? 'text' : 'rows';
 }
 
 /** Readable unit formatting: copper is money, seconds are durations, everything else is a count. */
@@ -612,11 +627,67 @@ export function queryMetric(store: Store, q: AddonQueryRow): MetricDef {
   return def;
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Compare cards: up to six series from any addons on one card, read through the series catalog.
+ * The id lists the series: compare:<series id>,<series id>,… (each URI-encoded).
+ * ------------------------------------------------------------------------------------------- */
+
+export function compareId(seriesIds: string[]): string {
+  return `compare:${[...new Set(seriesIds)].slice(0, COMPARE_MAX).map(encodeURIComponent).join(',')}`;
+}
+
+export function compareSeriesIds(id: string): string[] | null {
+  if (!id.startsWith('compare:')) return null;
+  const ids = id
+    .slice(8)
+    .split(',')
+    .filter(Boolean)
+    .map((x) => {
+      try {
+        return decodeURIComponent(x);
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+  return ids.length ? ids.slice(0, COMPARE_MAX) : null;
+}
+
+/** The compare metric for an id. Series that no longer exist (or are hidden) simply drop out. */
+export function compareMetric(store: Store, id: string, all?: Series[]): MetricDef | undefined {
+  const ids = compareSeriesIds(id);
+  if (!ids) return undefined;
+  const catalog = all ?? listSeries(store, []);
+  const chosen = ids.map((x) => catalog.find((s) => s.id === x)).filter((s): s is Series => !!s && s.comparable);
+  if (chosen.length === 0) return undefined;
+  const units = new Set(chosen.map((s) => s.unit));
+  return {
+    id,
+    label: chosen.map((s) => s.label).join(' vs '),
+    group: 'compare',
+    shape: 'compare',
+    unit: units.size === 1 ? chosen[0]!.unit : 'plain',
+    stat: 'latest',
+    description: `Compares ${chosen.map((s) => `${s.label} (${s.addon})`).join(', ')}.`,
+    points: () => [],
+    multi: (s, since, scope) =>
+      chosen
+        // a chosen character sees only their own series, as with tracked values
+        .filter((x) => !scope?.character || x.character === scope.character)
+        .map((x, i) => ({
+          series: x,
+          color: SERIES_COLORS[i % SERIES_COLORS.length]!,
+          points: seriesSamples(s, x.id, since).map((p) => ({ t: p.ts_ms, value: p.value })),
+        })),
+  };
+}
+
 export function metricCatalog(store: Store): MetricDef[] {
   return [...COMBAT, ...PLACES, ...BAGS, ...trackedMetrics(store), ...store.queries().map((q) => queryMetric(store, q))];
 }
 
 export function findMetric(store: Store, id: string): MetricDef | undefined {
+  if (id.startsWith('compare:')) return compareMetric(store, id);
   return metricCatalog(store).find((m) => m.id === id);
 }
 
@@ -634,6 +705,8 @@ export interface CardData {
   text?: { value: string; ts: number } | null;
   /** rows metrics */
   rows?: QueryRows | null;
+  /** compare metrics */
+  multi?: CompareLine[];
 }
 
 export function cardData(
@@ -644,6 +717,10 @@ export function cardData(
   scope: MetricScope | null = null,
 ): CardData {
   const since = rangeStart(rangeMinutes, now);
+  if (metric.shape === 'compare') {
+    const multi = metric.multi?.(store, since, scope) ?? [];
+    return { metric, rangeMinutes, points: [], total: 0, latest: null, previous: null, multi };
+  }
   if (metric.shape === 'text' || metric.shape === 'rows') {
     return {
       metric,

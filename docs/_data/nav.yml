@@ -15,6 +15,7 @@
 - section: Setup
   pages:
     - { title: Addons, url: /guide/addons.html }
+    - { title: Queries, url: /guide/queries.html }
     - { title: Sensor, url: /guide/sensor.html }
     - { title: Connect a phone, url: /guide/connect-a-phone.html }
     - { title: Appearance, url: /guide/appearance.html }

@@ -14,6 +14,7 @@ import { visibleTrackedMetrics } from '../owners';
 import { perHourLabel, throughputFrom } from './sessionStats';
 import { sessionCompare, MIN_ZONE, type Basis, type SessionCompare } from './sessionCompare';
 import { changesAcrossSessions, changesAfterSession, type SessionChange } from '../../tracking';
+import { queriesAsTracked } from '../../series';
 import { itemLabel, slotName } from '../gear';
 import { sessionSpecLine, specForSession, specTitle } from '../specInfo';
 import { companionRoster } from './people';
@@ -42,8 +43,10 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
   // event writes nothing to the combat log, but it does change these values.
   // A hidden character's values are not shown, but every session still brackets the flushes: the
   // one that follows a hidden character's play is not this session's change.
-  const tracked = visibleTrackedMetrics(store, ctx.installs);
-  const samplesByMetric = new Map(tracked.map((m) => [m.id, store.samples(m.id, 1000)]));
+  // Saved number queries ride along, as negative ids (see queriesAsTracked).
+  const queried = queriesAsTracked(store);
+  const tracked = [...visibleTrackedMetrics(store, ctx.installs), ...queried.metrics];
+  const samplesByMetric = new Map([...tracked.filter((m) => m.id > 0).map((m) => [m.id, store.samples(m.id, 1000)] as const), ...queried.samples]);
   const allSessions = store
     .listSessions(500, null, { includeHidden: true })
     .map((row) => ({ id: row.id, start_ms: row.start_ms, end_ms: row.end_ms }));
@@ -433,7 +436,9 @@ function trackedChangeRow(c: SessionChange, offsetMin: number): string {
       : '';
 
   return `<tr>
-    <td class="l"><a href="/tracked?id=${c.metric.id}">${esc(c.metric.label)}</a>${sumHint}</td>
+    <td class="l"><a href="${c.metric.id < 0 ? `/query?id=${-c.metric.id}` : `/tracked?id=${c.metric.id}`}">${esc(c.metric.label)}</a>${
+      c.metric.id < 0 ? ' <span class="pill">query</span>' : ''
+    }${sumHint}</td>
     <td>${c.before ? (c.metric.kind === 'set' ? `${num(c.before.value)}` : quantity(c.before.value, c.metric.unit)) : '—'}</td>
     <td>${c.after ? (c.metric.kind === 'set' ? `${num(c.after.value)}` : quantity(c.after.value, c.metric.unit)) : '—'}</td>
     <td>${changeCell}</td>

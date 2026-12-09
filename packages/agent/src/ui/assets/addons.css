@@ -101,3 +101,8 @@ fieldset.qsave label.field input[type=text] { display: block; width: min(420px, 
 fieldset.qsave label.check { display: block; margin: 6px 0; font-size: 13.5px; }
 .qdelete { margin-top: 6px; }
 .linkbtn.danger { color: var(--bad); }
+ul.ac { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; list-style: none; margin: 4px 0 0; padding: 4px 0;
+  background: #17150f; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); max-height: 260px; overflow: auto; }
+ul.ac li { padding: 4px 12px; cursor: pointer; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ul.ac li.on, ul.ac li:hover { background: #2b2416; }
+ul.ac code { color: var(--accent-bright); }

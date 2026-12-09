@@ -7,18 +7,21 @@
  * and inserting fields from the side list.
  */
 import { readAddon, type AddonFile } from '../../addons';
-import { isTable } from '../../../../core/src/savedvars/lua';
+import { isTable, type LuaValue } from '../../../../core/src/savedvars/lua';
 import { jsonataField, queryPath } from '../../../../core/src/savedvars/json';
 import type { EvalResponse } from '../../query/engine';
 import { HELPER_DOCS } from '../../query/helpers';
 import type { QueryKind } from '../../query/kind';
 import type { AddonQueryRow, Store } from '../../store';
+import { providerFor, type Recipe } from '../../providers';
+import { parseResult } from '../../series';
 import { page } from '../shell';
 import { esc, num, plural, when } from '../format';
 import type { Ctx } from '../context';
 import {
   TRACK_UNITS,
   VIEWS,
+  formatUnit,
   cardData,
   columnsOf,
   labelledPair,
@@ -44,6 +47,7 @@ export interface QueryFormValues {
   record: boolean;
   surfaces: string[];
   dashboards: string[];
+  recipe?: string | null;
 }
 
 type Params = { get(name: string): string | null; getAll(name: string): string[] };
@@ -61,6 +65,7 @@ export function queryValuesFrom(p: Params): QueryFormValues {
     record: p.getAll('record').length ? p.getAll('record').includes('1') : true,
     surfaces: p.getAll('surfaces').filter((s) => s === 'addon' || s === 'tracked'),
     dashboards: p.getAll('dashboard'),
+    recipe: (p.get('recipe') ?? '').slice(0, 60) || null,
   };
 }
 
@@ -184,6 +189,31 @@ function fieldsHtml(file: AddonFile, base: string): string {
   return items.length ? `<ul class="fields">${items.join('')}</ul>` : '<p class="sub">This file has no data yet.</p>';
 }
 
+/**
+ * Paths for the editor's autocomplete: every table down to four levels, at most 40 keys a table and
+ * 1,500 in all, written as the query would write them. Sent once per page as JSON.
+ */
+export function completionPaths(files: AddonFile[]): string[] {
+  const out: string[] = [];
+  const walk = (name: string, root: LuaValue, value: LuaValue, segs: string[], depth: number): void => {
+    if (out.length >= 1500 || !isTable(value) || depth > 4) return;
+    for (const [k, child] of value.entries.slice(0, 40)) {
+      const next = [...segs, String(k)];
+      out.push(queryPath(name, root, next));
+      if (out.length >= 1500) return;
+      walk(name, root, child, next, depth + 1);
+    }
+  };
+  // Every account's copy: a query combines them, so a character on the other account is a real path.
+  for (const file of files.slice(0, 8)) {
+    for (const g of readAddon(file).globals.slice(0, 12)) {
+      out.push(jsonataField(g.name));
+      walk(g.name, g.value, g.value, [], 1);
+    }
+  }
+  return [...new Set(out.map((p) => p.replace(/\[\d+\]/g, '')))];
+}
+
 export interface QueryPageOptions {
   values?: QueryFormValues;
   res?: EvalResponse | null;
@@ -199,13 +229,15 @@ export function renderQuery(ctx: Ctx, url: URL, opts: QueryPageOptions = {}): st
   const qid = Number(url.searchParams.get('q'));
   const savedQuery = Number.isInteger(qid) && qid > 0 ? ctx.store.query(qid) : undefined;
   const insert = url.searchParams.get('insert');
+  const recipe = recipesFor(file).find((r) => r.id === url.searchParams.get('recipe'));
   const v: QueryFormValues = opts.values ?? {
     q: savedQuery?.id ?? null,
-    expression: savedQuery?.expression ?? insert ?? '',
+    expression: savedQuery?.expression ?? recipe?.expression ?? insert ?? '',
     accounts: savedQuery?.accounts ?? 'combine',
-    unit: savedQuery?.unit ?? 'plain',
-    display: savedQuery?.display ?? '',
-    name: savedQuery?.name ?? '',
+    unit: savedQuery?.unit ?? recipe?.unit ?? 'plain',
+    display: savedQuery?.display ?? recipe?.display ?? '',
+    name: savedQuery?.name ?? recipe?.name ?? '',
+    recipe: savedQuery?.recipe ?? recipe?.id ?? null,
     record: savedQuery ? savedQuery.record === 1 : true,
     surfaces: savedQuery ? (JSON.parse(savedQuery.surfaces) as string[]) : [],
     dashboards: [],
@@ -252,8 +284,13 @@ export function renderQuery(ctx: Ctx, url: URL, opts: QueryPageOptions = {}): st
           <input type="hidden" name="f" value="${esc(file.id)}">
           ${copies.length > 1 ? `<input type="hidden" name="acct" value="${esc(file.account)}">` : ''}
           ${v.q ? `<input type="hidden" name="q" value="${v.q}">` : ''}
+          ${v.recipe ? `<input type="hidden" name="recipe" value="${esc(v.recipe)}">` : ''}
           <label class="field" for="expression">Query <span class="sub">(JSONata · Ctrl+Enter runs)</span></label>
           <div class="editor">
+            <script type="application/json" id="query-completions">${jsonForScript({
+              paths: completionPaths(copies),
+              helpers: HELPER_DOCS.map((h) => ({ name: h.name, doc: `${h.signature} — ${h.what}` })),
+            })}</script>
             <pre class="hl" aria-hidden="true"></pre>
             <textarea id="expression" name="expression" spellcheck="false" autocapitalize="off" autocomplete="off" rows="7"
               placeholder="${esc(`for example: $sum(${read.globals[0]?.name ?? 'MyAddonDB'}.*.money)`)}">${esc(v.expression)}</textarea>
@@ -312,4 +349,80 @@ export function renderQuery(ctx: Ctx, url: URL, opts: QueryPageOptions = {}): st
     styles: ['/assets/addons.css', '/assets/dashboard.css'],
     scripts: ['/assets/addons.js'],
   });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * On the simple addon page: pinned query tiles, and ready-made recipes.
+ * ------------------------------------------------------------------------------------------- */
+
+export function recipesFor(file: AddonFile): Recipe[] {
+  return providerFor(file.file)?.recipes ?? [];
+}
+
+/** One line for a saved query's newest result: the number, a breakdown's total, or the text. */
+export function latestText(store: Store, q: AddonQueryRow): string {
+  const s = store.latestQuerySample(q.id);
+  if (!s) return q.last_error ? 'failing' : 'no result yet';
+  const unit = trackUnit(q.unit);
+  if (s.value !== null) return formatUnit(s.value, unit);
+  const r = parseResult(s.result);
+  if (typeof r === 'string') return r;
+  if (Array.isArray(r)) return plural(r.length, 'row');
+  return '—';
+}
+
+/** Queries the user pinned to this addon's page. */
+export function queryStrip(ctx: Ctx, file: AddonFile): string {
+  const pinned = queriesFor(ctx.store, file).filter((q) => (JSON.parse(q.surfaces) as string[]).includes('addon'));
+  if (pinned.length === 0) return '';
+  return `<div class="query-tiles">${pinned
+    .map((q) => {
+      const s = ctx.store.latestQuerySample(q.id);
+      return `<a class="query-tile" href="/addon?f=${file.id}&view=query&q=${q.id}">
+        <span class="n">${esc(q.name)}${q.kind === 'breakdown' ? ' <span class="sub">(total)</span>' : ''}</span>
+        <span class="v">${esc(latestText(ctx.store, q))}</span>
+        <span class="sub">${s ? `as of ${esc(when(s.ts_ms))}` : q.last_error ? esc(q.last_error) : ''}</span>
+      </a>`;
+    })
+    .join('')}</div>`;
+}
+
+/** Ready-made queries for a known addon: track in one click, or open and change. */
+export function recipeCards(ctx: Ctx, file: AddonFile): string {
+  const recipes = recipesFor(file);
+  if (recipes.length === 0) return '';
+  const saved = queriesFor(ctx.store, file);
+  return `<h2>Ready-made queries</h2>
+    <div class="recipes">${recipes
+      .map((r) => {
+        const have = saved.find((q) => q.recipe === r.id);
+        return `<div class="recipe">
+          <div class="n">${esc(r.name)}</div>
+          <div class="sub">${esc(r.what)}</div>
+          <code>${esc(r.expression)}</code>
+          <div class="actions">
+            ${
+              have
+                ? `<a class="button" href="/addon?f=${file.id}&view=query&q=${have.id}">Tracking ✓ open</a>`
+                : `<form method="post" action="/query/save">
+                    <input type="hidden" name="f" value="${esc(file.id)}">
+                    <input type="hidden" name="name" value="${esc(r.name)}">
+                    <input type="hidden" name="expression" value="${esc(r.expression)}">
+                    <input type="hidden" name="unit" value="${r.unit}">
+                    <input type="hidden" name="display" value="${r.display}">
+                    <input type="hidden" name="recipe" value="${esc(r.id)}">
+                    <input type="hidden" name="surfaces" value="addon">
+                    <button type="submit" class="primary">Track this</button>
+                  </form>`
+            }
+            <a href="/addon?f=${file.id}&view=query&recipe=${encodeURIComponent(r.id)}">Open as query</a>
+          </div>
+        </div>`;
+      })
+      .join('')}</div>`;
+}
+
+/** JSON safe to place inside a <script> element. */
+function jsonForScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 }

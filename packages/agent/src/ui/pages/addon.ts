@@ -28,7 +28,7 @@ import { ago, esc, num, size } from '../format';
 import type { Ctx } from '../context';
 import { renderAddons } from './addons';
 import { renderData, renderSource } from './addonData';
-import { renderQuery } from './addonQuery';
+import { queryStrip, recipeCards, renderQuery } from './addonQuery';
 
 const MAX_CHILD_ROWS = 200;
 const MAX_SEARCH_ROWS = 120;
@@ -99,7 +99,7 @@ export function renderAddon(ctx: Ctx, url: URL): string | null {
     ? head + searchWithin(read, q, id)
     : path.length > 0
       ? head + nodeView(read, id, path)
-      : head + explore + overview(read, id);
+      : head + queryStrip(ctx, file) + explore + recipeCards(ctx, file) + overview(read, id);
 
   return page(globals, body, { active: 'addons', ctx });
 }

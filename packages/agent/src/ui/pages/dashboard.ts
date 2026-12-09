@@ -10,16 +10,20 @@
  */
 import type { Ctx } from '../context';
 import { hiddenMetricIds } from '../owners';
-import { columnChart, lineChart, pieChart } from '../charts';
+import { columnChart, groupedColumnChart, lineChart, multiLineChart, pieChart, seriesLegend, type GroupedBar } from '../charts';
 import { emptyState, metas, page, section, table } from '../shell';
 import { ago, esc, num, pct, plural, when } from '../format';
 import type { DashboardCardRow } from '../../store';
+import { listSeries } from '../../series';
 import {
   DEFAULT_SIZE,
   GROUPS,
   RANGES,
   VIEWS,
   cardData,
+  compareId,
+  compareSeriesIds,
+  COMPARE_MAX,
   cardTier,
   defaultView,
   findMetric,
@@ -34,6 +38,7 @@ import {
   viewFits,
   colorForUnit,
   type CardData,
+  type CompareLine,
   type CardView,
   type MetricDef,
   type Unit,
@@ -289,6 +294,33 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
     )
     .join('');
 
+  // Compare: any comparable series, from any addon, side by side on one card.
+  const comparable = listSeries(ctx.store, ctx.installs, { comparable: true });
+  const picked = compareSeriesIds(form.values.metric) ?? [];
+  const isCompare = picked.length > 0 || form.values.metric === 'compare';
+  const byAddon = new Map<string, typeof comparable>();
+  for (const sr of comparable) byAddon.set(sr.addon, [...(byAddon.get(sr.addon) ?? []), sr]);
+  const compareOption =
+    comparable.length >= 2
+      ? `<optgroup label="compare — series from any addons"><option value="compare"${isCompare ? ' selected' : ''}>compare series side by side (pick below)</option></optgroup>`
+      : '';
+  const comparePicker =
+    comparable.length >= 2
+      ? `<fieldset class="compare-pick" id="compare-pick"${isCompare ? '' : ' data-idle'}>
+          <legend>Series to compare <span class="sub">(up to ${COMPARE_MAX}; choose "compare series" above)</span></legend>
+          ${[...byAddon.entries()]
+            .map(
+              ([addon, list]) => `<div class="addon-group"><div class="sub mono">${esc(addon)}</div>${list
+                .map(
+                  (sr) =>
+                    `<label class="check"><input type="checkbox" name="series" value="${esc(sr.id)}"${picked.includes(sr.id) ? ' checked' : ''}> ${esc(sr.label)}</label>`,
+                )
+                .join('')}</div>`,
+            )
+            .join('')}
+        </fieldset>`
+      : '';
+
   const trackedCount = byGroup.get('tracked')?.length ?? 0;
   const preview = form.values.metric
     ? previewCard(ctx, form.values)
@@ -310,9 +342,10 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
             <label for="metric">data</label>
             <select id="metric" name="metric" required>
               <option value=""${form.values.metric === '' ? ' selected' : ''}>choose a data source…</option>
-              ${options}
+              ${options}${compareOption}
             </select>
           </div>
+          ${comparePicker}
           <div class="field" style="margin-bottom:12px">
             <label for="view">display</label>
             <select id="view" name="view">
@@ -375,6 +408,8 @@ function renderCardForm(ctx: Ctx, form: CardFormPage): string {
 /** Normalised values from a query string or form, shared by the form and the preview endpoint. */
 export function cardValuesFrom(input: {
   metric?: string | null;
+  /** the compare picker's series, used when metric is 'compare' */
+  series?: string[];
   view?: string | null;
   range?: string | number | null;
   title?: string | null;
@@ -385,7 +420,10 @@ export function cardValuesFrom(input: {
   const w = Number(input.w ?? 0);
   const h = Number(input.h ?? 0);
   return {
-    metric: (input.metric ?? '').trim().slice(0, 120),
+    metric:
+      (input.metric ?? '').trim() === 'compare' && input.series?.length
+        ? compareId(input.series.map((x) => x.slice(0, 200)))
+        : (input.metric ?? '').trim().slice(0, 1200),
     view: (input.view ?? '').trim(),
     rangeMinutes: Number.isInteger(range) && isRange(range) ? range : 0,
     title: (input.title ?? '').trim().slice(0, 80),
@@ -515,6 +553,7 @@ export function cardBody(data: CardData, view: CardView, w: number, h: number): 
   const { width, height } = chartSize(w, h);
   const caption = data.metric.label;
 
+  if (data.metric.shape === 'compare') return compareBody(data.multi ?? [], view, width, height, caption);
   if (data.metric.shape === 'text') {
     if (!data.text) return `<div class="empty">Nothing recorded${data.rangeMinutes > 0 ? ` in ${esc(rangeLabel(data.rangeMinutes))}` : ''}.</div>`;
     return `<div class="dash-text">${esc(data.text.value)}</div><div class="sub">as of ${esc(when(data.text.ts))}</div>`;
@@ -616,6 +655,55 @@ function tableBody(data: CardData, w: number, h: number): string {
       left: [0],
       empty: 'Nothing recorded for this yet.',
     }) + more
+  );
+}
+
+/** A compare card: lines on a shared time axis, bars grouped per character, or a table. */
+export function compareBody(lines: CompareLine[], view: CardView, width: number, height: number, caption: string): string {
+  if (lines.length === 0) return '<div class="empty">None of these series belong to the chosen character.</div>';
+  const units = [...new Set(lines.map((l) => l.series.unit))];
+  const fmt = (u: Unit) => (n: number) => formatUnit(n, u);
+  const legendLines = lines.map((l) => ({
+    label: l.series.label,
+    color: l.color,
+    points: l.points,
+    format: fmt(l.series.unit),
+    axis: (units.length === 2 && l.series.unit === units[1] ? 1 : 0) as 0 | 1,
+  }));
+  if (view === 'table') {
+    const rows = lines.map((l) => {
+      const last = [...l.points].sort((a, b) => a.t - b.t).at(-1);
+      return `<tr><td class="l"><i class="swatch" style="background:${l.color}"></i> ${esc(l.series.label)}</td><td class="l sub">${esc(l.series.addon)}</td><td>${
+        last ? formatUnit(last.value, l.series.unit) : '—'
+      }</td></tr>`;
+    });
+    return table(['series', 'addon', 'latest'], rows, { left: [0, 1] });
+  }
+  if (view === 'bar') {
+    const latest = lines
+      .map((l) => ({ l, last: [...l.points].sort((a, b) => a.t - b.t).at(-1) }))
+      .filter((x): x is { l: CompareLine; last: { t: number; value: number } } => !!x.last);
+    // Mixed units: each unit is drawn against its own largest value, so gold does not dwarf a level.
+    const maxBy = new Map<string, number>();
+    for (const { l, last } of latest) maxBy.set(l.series.unit, Math.max(maxBy.get(l.series.unit) ?? 0, last.value));
+    const groups = new Map<string, GroupedBar>();
+    for (const { l, last } of latest) {
+      const g = l.series.characterName ?? l.series.name;
+      const entry = groups.get(g) ?? { group: g, bars: [] };
+      entry.bars.push({
+        label: l.series.name,
+        color: l.color,
+        value: last.value,
+        scaled: units.length > 1 ? last.value / Math.max(maxBy.get(l.series.unit) ?? 1, 1) : undefined,
+        title: `${l.series.label}: ${formatUnit(last.value, l.series.unit)}`,
+      });
+      groups.set(g, entry);
+    }
+    return groupedColumnChart([...groups.values()], { width, height: Math.max(110, height - 28), caption }) + seriesLegend(legendLines);
+  }
+  return multiLineChart(
+    legendLines.map((l) => ({ ...l, formatAxis: (n: number) => formatUnitAxis(n, lines.find((x) => x.series.label === l.label)!.series.unit) })),
+    { width, height: Math.max(100, height - 28 * Math.ceil(lines.length / 2)), caption },
   );
 }
 

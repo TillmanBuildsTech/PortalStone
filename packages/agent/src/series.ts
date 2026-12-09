@@ -15,7 +15,7 @@
  * characters, and hidden keys of a breakdown, are left out here, once, for every consumer.
  */
 import type { InstallInfo } from './discover';
-import type { AddonQueryRow, CharacterRow, Store } from './store';
+import type { AddonQueryRow, CharacterRow, Store, TrackedMetricRow, TrackedSampleRow } from './store';
 import { metricOwners, ownerOfName } from './ui/owners';
 import { trackUnit, type TrackUnit } from './ui/dashboardData';
 
@@ -24,6 +24,8 @@ export type SeriesKind = 'number' | 'breakdown' | 'rows' | 'text';
 export interface Series {
   id: string;
   label: string;
+  /** the label without the character: what the series measures ('Gold by character') */
+  name: string;
   /** the SavedVariables file it comes from, e.g. 'BagBrother.lua' */
   addon: string;
   source: 'tracked' | 'query';
@@ -76,6 +78,7 @@ function querySeries(q: AddonQueryRow, roster: CharacterRow[], hidden: Set<strin
   const base: Series = {
     id: `query:${q.id}`,
     label: q.name,
+    name: q.name,
     addon: q.source_file,
     source: 'query',
     unit,
@@ -104,6 +107,7 @@ function querySeries(q: AddonQueryRow, roster: CharacterRow[], hidden: Set<strin
 
 export function listSeries(
   store: Store,
+  /** only used to read the sensor's guids; [] still works, matching sensor characters by name */
   installs: InstallInfo[],
   filter: { addon?: string; character?: string; comparable?: boolean } = {},
 ): Series[] {
@@ -118,6 +122,7 @@ export function listSeries(
     out.push({
       id: `tracked:${m.id}`,
       label: m.label,
+      name: m.entity && m.label.endsWith(` · ${m.entity}`) ? m.label.slice(0, -(m.entity.length + 3)) : m.label,
       addon: m.addon_file,
       source: 'tracked',
       unit: trackUnit(m.unit),
@@ -193,4 +198,27 @@ export function latestBySeries(store: Store, ids: string[]): Map<string, { ts_ms
     }
   }
   return out;
+}
+
+/**
+ * Number queries in the shape session reports read tracked values in, so a query's change across a
+ * session is reported beside gold and XP. Ids are negative (-query id) to keep the two apart; the
+ * label links through `/query?id=`.
+ */
+export function queriesAsTracked(store: Store): { metrics: TrackedMetricRow[]; samples: Map<number, TrackedSampleRow[]> } {
+  const metrics: TrackedMetricRow[] = [];
+  const samples = new Map<number, TrackedSampleRow[]>();
+  for (const q of store.queries()) {
+    if (q.kind !== 'number') continue;
+    const id = -q.id;
+    metrics.push({ id, addon_file: q.source_file, global_name: '', path: '[]', label: q.name, unit: q.unit, kind: 'number', entity: null, enabled: 1, created_ms: q.created_ms });
+    samples.set(
+      id,
+      store
+        .querySamples(q.id, null, 1000)
+        .filter((s) => s.value !== null)
+        .map((s) => ({ metric_id: id, ts_ms: s.ts_ms, value: s.value!, instances: 1, min_value: null, max_value: null, members: null, source_file: null, source_mtime_ms: s.source_mtime_ms })),
+    );
+  }
+  return { metrics, samples };
 }

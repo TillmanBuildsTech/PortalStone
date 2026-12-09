@@ -39,7 +39,7 @@ import {
   renderCardBody,
   cardValuesFrom,
 } from './ui/pages/dashboard';
-import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView, metricScope, trackUnit, viewFits } from './ui/dashboardData';
+import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView, metricScope, trackUnit, viewFits, viewsFor, compareId, COMPARE_MAX } from './ui/dashboardData';
 import { sampleTracked } from './tracking';
 import { renderTrackDialog, trackPreview } from './ui/pages/trackDialog';
 import { renderDataNode } from './ui/pages/addonData';
@@ -122,15 +122,20 @@ function addTrackedCards(store: Store, dashboardIds: string[], metricIds: number
   for (const raw of new Set(dashboardIds)) {
     const dashboardId = Number(raw);
     if (!boards.has(dashboardId)) continue;
-    for (const id of metricIds.slice(0, 6)) {
-      const metric = store.trackedMetric(id);
+    if (metricIds.length === 1) {
+      store.addDashboardCard({ dashboardId, metric: `tracked:${metricIds[0]}`, title, view: 'line', w: 12, h: 3 });
+      continue;
+    }
+    // Several characters' series: one compare card per six, so they share an axis and a legend.
+    for (let i = 0; i < metricIds.length && i < COMPARE_MAX * 3; i += COMPARE_MAX) {
+      const chunk = metricIds.slice(i, i + COMPARE_MAX);
       store.addDashboardCard({
         dashboardId,
-        metric: `tracked:${id}`,
-        title: metricIds.length > 1 ? (metric?.label ?? title) : title,
+        metric: compareId(chunk.map((id) => `tracked:${id}`)),
+        title: metricIds.length > COMPARE_MAX ? `${title} (${i / COMPARE_MAX + 1})` : title,
         view: 'line',
         w: 12,
-        h: 3,
+        h: 4,
       });
     }
   }
@@ -674,6 +679,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
         case '/dashboard/card/preview': {
           const values = cardValuesFrom({
             metric: url.searchParams.get('metric'),
+            series: url.searchParams.getAll('series'),
             view: url.searchParams.get('view'),
             range: url.searchParams.get('range'),
             title: url.searchParams.get('title'),
@@ -781,6 +787,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           }
           const values = cardValuesFrom({
             metric: form.get('metric'),
+            series: form.getAll('series'),
             view: form.get('view'),
             range: form.get('range'),
             title: form.get('title'),
@@ -801,13 +808,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             status = 400;
             body =
               renderAddCard(ctx, dashboardId, {
-                error: `${values.view} does not fit ${metric.label}: that metric is ${
-                  metric.shape === 'time' ? 'measured over time' : 'split into categories'
-                }. Pick ${
-                  metric.shape === 'time'
-                    ? 'line, bar, static value or table'
-                    : 'pie, bar, static value or table'
-                }.`,
+                error: `${values.view} does not fit ${metric.label}. Pick one of: ${viewsFor(metric.shape).join(', ')}.`,
                 values,
               }) ?? '';
             break;
@@ -842,6 +843,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           }
           const values = cardValuesFrom({
             metric: form.get('metric'),
+            series: form.getAll('series'),
             view: form.get('view'),
             range: form.get('range'),
             title: form.get('title'),
@@ -863,15 +865,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             break;
           }
           if (!viewFits(metric.shape, values.view)) {
-            fail(
-              `${values.view} does not fit ${metric.label}: that metric is ${
-                metric.shape === 'time' ? 'measured over time' : 'split into categories'
-              }. Pick ${
-                metric.shape === 'time'
-                  ? 'line, bar, static value or table'
-                  : 'pie, bar, static value or table'
-              }.`,
-            );
+            fail(`${values.view} does not fit ${metric.label}. Pick one of: ${viewsFor(metric.shape).join(', ')}.`);
             break;
           }
           store.updateDashboardCard(id, {
@@ -1217,6 +1211,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             display,
             record: values.record,
             surfaces: values.surfaces,
+            recipe: values.recipe ?? null,
           });
           // Record the first point now, so the dashboard card has something to show.
           const saved = store.query(id)!;
@@ -1241,6 +1236,19 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           if (Number.isInteger(id) && id > 0) store.deleteQuery(id);
           const f = form.get('f');
           redirect(f && listAddons(installs).some((x) => x.id === f) ? queryUrl(f, null, null) : '/addons');
+          return;
+        }
+
+        case '/query': {
+          // A stable link to a saved query, wherever its file is now.
+          const q = store.query(Number(url.searchParams.get('id')));
+          const file = q ? listAddons(installs).find((f) => f.file.toLowerCase() === q.source_file.toLowerCase()) : undefined;
+          if (!q || !file) {
+            status = 404;
+            body = notFound(q ? `${q.source_file} is not installed any more.` : 'That query no longer exists.');
+            break;
+          }
+          redirect(queryUrl(file.id, null, q.id));
           return;
         }
 
