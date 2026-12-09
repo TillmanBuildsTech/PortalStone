@@ -1,5 +1,5 @@
 # GitHub Pages site for the PortalStone user guide.
-# Published from the /docs folder of master: Settings > Pages > Deploy from a branch > master /docs.
+# Published from the /docs folder of main: Settings > Pages > Deploy from a branch > main /docs.
 title: PortalStone
 description: See what your World of Warcraft sessions actually looked like.
 baseurl: /PortalStone

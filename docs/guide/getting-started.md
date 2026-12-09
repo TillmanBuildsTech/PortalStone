@@ -42,7 +42,7 @@ Skipping the addon? Then type `/combatlog` each time you log in. Sessions still 
 Prefer PowerShell? This downloads the newest setup, checks its published checksum and runs it:
 
 ```powershell
-irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/master/install.ps1 | iex
+irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/install.ps1 | iex
 ```
 
 PortalStone runs quietly in the background from the time you sign in to Windows. Open it any time
