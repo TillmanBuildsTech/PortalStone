@@ -25,9 +25,8 @@ PortalStone is in beta.
 **[Read the user guide →](https://tillmanbuildstech.github.io/PortalStone/)** It walks through
 installing PortalStone and every page of the app, with screenshots.
 
-<p>
-  <a href="https://tillmanbuildstech.github.io/PortalStone/guide/sessions.html"><img src="docs/images/screens/sessions.webp" alt="The Sessions page" width="49%"></a>
-  <a href="https://tillmanbuildstech.github.io/PortalStone/guide/dashboards.html"><img src="docs/images/screens/dashboard.webp" alt="A dashboard" width="49%"></a>
+<p align="center">
+  <img src="docs/images/demo.gif" alt="A tour of PortalStone: the Sessions page, one session's detail, Runs, PvP, People, a dashboard, a tracked gold chart, and the phone layout" width="960">
 </p>
 
 ## What you get
