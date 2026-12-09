@@ -829,6 +829,12 @@ export class Aggregator {
       if (ev.projectId !== null) this.projectId = ev.projectId;
       return;
     }
+    if (ev.t === 'self') {
+      // Only ever the first identification, and never activity. A buff on someone you have mind
+      // controlled also says "mine", which must not look like switching characters.
+      if (this.selfGuid === null) this.noteSelf(ev.guid, ev.name, ev.flags);
+      return;
+    }
     if (this.offsetMin === null && 'ms' in ev) this.offsetMin = offsetMin;
     if (ev.t === 'unknown') {
       this.unrecognised++;
@@ -842,12 +848,24 @@ export class Aggregator {
     }
 
     if (ev.t === 'zone') {
+      // The loading screen's placeholder, not a place: you are still wherever you were.
+      if (ev.zoneName === 'UNKNOWN AREA') return;
       const next = ev.zoneName || this.zoneName;
       this.bagDrops.noteZone(next);
       const cur = this.cur ? this.cur.zones[this.cur.zones.length - 1] : undefined;
       if (cur && this.sameArea(cur.name, next)) {
         // Same place under a different label: keep the segment, keep the first name.
         if (ev.zoneId !== null) this.zoneId = ev.zoneId;
+        return;
+      }
+      // A log can start with activity just before the first real zone line. That is this zone.
+      if (cur && cur.name === 'unknown' && ev.zoneName && ms - cur.startMs < 20_000) {
+        cur.name = ev.zoneName;
+        cur.zoneId = ev.zoneId;
+        this.zoneName = ev.zoneName;
+        this.zoneId = ev.zoneId;
+        this.cur!.zoneName = ev.zoneName;
+        this.cur!.zoneId = ev.zoneId;
         return;
       }
       if (this.cur) this.closeSegment(this.cur, ms);
