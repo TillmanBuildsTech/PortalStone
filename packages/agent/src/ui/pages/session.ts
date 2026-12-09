@@ -6,7 +6,7 @@
  */
 import { throughput } from '../../../../core/src/throughput';
 import { distribution, timelineChart } from '../charts';
-import { cards, emptyState, kindPill, metas, page, section, specPill, table } from '../shell';
+import { cards, emptyState, kindPill, metas, nameWithTags, page, section, specPill, table } from '../shell';
 import { compact, dayLabel, delta, dur, esc, num, pct, quantity, when } from '../format';
 import { abilityTable, castsByRankTable, deathSummary } from '../parts';
 import type { Ctx } from '../context';
@@ -115,16 +115,24 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
     },
   );
 
+  // Nine columns, not fourteen: secondary numbers ride under their headline as a sub line (time in
+  // combat under length, field counts under yours, kill rates in the kills tooltip), so the table
+  // fits a desktop without scrolling and stacks into cards on a phone.
   const runRows = runs.map(({ seg, st }) => {
     const href = `/run?id=${seg.id}`;
     const guess = spec.bySegment.get(seg.id) ?? null;
+    const rates = `${perHourLabel(seg.field_kills, seg.duration_s)} field kills / hr · ${perHourLabel(
+      seg.field_kills,
+      seg.engaged_s,
+    )} / combat hr`;
     return `<tr>
-      <td class="l"><a href="${href}">${seg.zone_name}</a>${kindPill(seg.kind)}${
-        specPill(guess?.spec, guess ? specTitle(guess) : '')
-      }</td>
-      <td>${when(seg.start_ms, s.offset_min)} → ${when(seg.end_ms, s.offset_min)}</td>
-      <td>${dur(seg.duration_s)}</td>
-      <td>${dur(seg.engaged_s)}</td>
+      <td class="l">${nameWithTags(
+        `<a href="${href}">${esc(seg.zone_name)}</a>`,
+        kindPill(seg.kind),
+        specPill(guess?.spec, guess ? specTitle(guess) : ''),
+      )}</td>
+      <td class="l span2">${when(seg.start_ms, s.offset_min)} → ${when(seg.end_ms, s.offset_min)}</td>
+      <td>${dur(seg.duration_s)}<div class="sub">${dur(seg.engaged_s)} in combat</div></td>
       <td>${num(st.rate)} <span class="sub">${st.kind === 'healing' ? 'hps' : 'dps'}</span>
         <span class="meter"><i style="width:${((st.rate / maxRate) * 100).toFixed(1)}%;background:${
           st.kind === 'healing' ? '#56d364' : '#6ea8fe'
@@ -132,12 +140,8 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
       <td>${num(seg.damage_done)}</td>
       <td>${num(seg.healing_done)}</td>
       <td>${num(seg.damage_taken)}</td>
-      <td>${num(seg.kills)}</td>
-      <td>${num(seg.field_kills)}</td>
-      <td>${perHourLabel(seg.field_kills, seg.duration_s)}</td>
-      <td>${perHourLabel(seg.field_kills, seg.engaged_s)}</td>
-      <td>${num(seg.my_deaths)}</td>
-      <td>${num(seg.field_deaths)}</td>
+      <td title="${esc(rates)}">${num(seg.kills)}<div class="sub">${num(seg.field_kills)} field</div></td>
+      <td>${num(seg.my_deaths)}<div class="sub">${num(seg.field_deaths)} field</div></td>
     </tr>`;
   });
 
@@ -152,7 +156,7 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
     });
     const bold = (v: number, mirrored: boolean): string =>
       mirrored === (ft.kind === 'damage') ? `<strong>${num(v)}</strong>` : num(v);
-    return `<tr><td class="l">${e.boss_name}</td>
+    return `<tr><td class="l">${esc(String(e.boss_name))}</td>
        <td>${e.success === 1 ? 'kill' : e.success === 0 ? 'wipe' : 'open'}</td>
        <td>${dur(len)}</td>
        <td>${bold(Number(e.damage_done), true)}</td>
@@ -270,20 +274,15 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
                 'zone',
                 'when',
                 'length',
-                'in combat',
                 'rate',
                 'damage',
                 'healing',
                 'taken',
-                'your kills',
-                'field kills',
-                'kills / hr',
-                'kills / combat hr',
-                'your deaths',
-                'field deaths',
+                'kills',
+                'deaths',
               ],
               runRows,
-              { empty: 'No zone visits recorded in this session.' },
+              { empty: 'No zone visits recorded in this session.', dense: true },
             ),
             'one row per zone entry: dungeons, battlegrounds and zones are separated here',
           )

@@ -151,7 +151,7 @@ function characterSection(c: SensorCharacter, showAccount: boolean): string {
           ['stat', 'value'],
           stats
             .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([k, v]) => `<tr><td class="l">${esc(k)}</td><td>${num(v)}</td></tr>`),
+            .map(([k, v]) => `<tr><td class="l">${esc(k)}</td><td>${statValue(k, v)}</td></tr>`),
           { left: [0] },
         ),
         'whatever this client could answer; a missing stat is an absent API, not a zero',
@@ -231,6 +231,17 @@ function itemLink(s: { id: number | null; name: string | null; quality: number |
   return `<a href="https://www.wowhead.com/forever/item=${s.id}" target="_blank" rel="noreferrer"${
     color ? ` style="color:${color}"` : ''
   }>${esc(s.name ?? `#${s.id}`)}</a>`;
+}
+
+/** The addon rounds chances to two decimals; they are percentages, so show them as such. */
+const PERCENT_STATS = new Set(['critMelee', 'critRanged', 'critSpell', 'dodge', 'parry', 'block']);
+
+/** A paper-doll value: "7.25%" for a chance, a whole number with separators for everything else. */
+export function statValue(key: string, v: number): string {
+  if (PERCENT_STATS.has(key) || /chance$/i.test(key)) {
+    return `${(Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  }
+  return num(v);
 }
 
 /** Local card markup: the shell's `cards()` takes a plain value, these carry inline markup. */
