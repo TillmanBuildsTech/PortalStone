@@ -263,7 +263,7 @@ function entityChoices(read: AddonRead, path: string[]): string[] {
  * One-click tracking. The unit is guessed from the property name because the adapter cannot know
  * what a number means; the leaf page lets the user correct it.
  */
-function guessUnit(path: string[], label: string): string {
+export function guessUnit(path: string[], label: string): string {
   const hay = `${path.join('.')} ${label}`.toLowerCase();
   if (/money|gold|copper|price|cost|vendor|bank/.test(hay)) return 'copper';
   if (/time|seconds|duration|played|uptime|elapsed/.test(hay)) return 'seconds';
@@ -284,6 +284,7 @@ function trackForm(id: string, path: string[], label: string, unit: string, enti
       <input type="hidden" name="label" value="${esc(label)}">
       <input type="hidden" name="unit" value="${esc(unit)}">
       ${picker}<button type="submit" class="linkbtn">Track</button>
+      <a href="/track/new?f=${esc(id)}&path=${esc(encodePath(path))}" class="sub" title="name it, pick a character or each one, put it on a dashboard">options…</a>
     </form>`;
 }
 
@@ -354,6 +355,7 @@ function trackLeafForm(id: string, path: string[], value: number): string {
           ${option('seconds', 'seconds (shown as time)')}
         </select>
         <button type="submit" class="linkbtn">Start tracking</button>
+        <a href="/track/new?f=${esc(id)}&path=${esc(encodePath(path))}">more options…</a>
       </form>
       <div class="sub" style="margin-top:8px">Every SavedVariables flush adds a sample. History starts now.</div>
     </div>`;

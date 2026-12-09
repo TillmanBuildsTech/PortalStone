@@ -39,8 +39,9 @@ import {
   renderCardBody,
   cardValuesFrom,
 } from './ui/pages/dashboard';
-import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView, metricScope, viewFits } from './ui/dashboardData';
+import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView, metricScope, trackUnit, viewFits } from './ui/dashboardData';
 import { sampleTracked } from './tracking';
+import { renderTrackDialog, trackPreview } from './ui/pages/trackDialog';
 import { listAddons, readAddon } from './addons';
 import { collectValues, entityOptions, pinEntity } from '../../core/src/savedvars/shape';
 import { isTable } from '../../core/src/savedvars/lua';
@@ -99,6 +100,29 @@ async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
     chunks.push(chunk as Buffer);
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+}
+
+/**
+ * "Also show on" from the track dialog: a line card per new series on each chosen dashboard. Only
+ * ids of dashboards that exist are used, so a stale form cannot create orphan cards.
+ */
+function addTrackedCards(store: Store, dashboardIds: string[], metricIds: number[], title: string): void {
+  const boards = new Set(store.dashboards().map((d) => d.id));
+  for (const raw of new Set(dashboardIds)) {
+    const dashboardId = Number(raw);
+    if (!boards.has(dashboardId)) continue;
+    for (const id of metricIds.slice(0, 6)) {
+      const metric = store.trackedMetric(id);
+      store.addDashboardCard({
+        dashboardId,
+        metric: `tracked:${id}`,
+        title: metricIds.length > 1 ? (metric?.label ?? title) : title,
+        view: 'line',
+        w: 12,
+        h: 3,
+      });
+    }
+  }
 }
 
 /** Grid layouts arrive as JSON; one dashboard's worth is a few kilobytes at most. */
@@ -918,6 +942,17 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           body = renderTracked(ctx, { who: url.searchParams.get('who'), id: url.searchParams.get('id') });
           break;
 
+        case '/track/new': {
+          const html = renderTrackDialog(ctx, url);
+          if (html === null) {
+            status = 404;
+            body = page('Not found', '<h1>404</h1><p>That addon or property no longer exists.</p><p><a href="/addons">Back to addons</a></p>', {
+              active: 'addons',
+            });
+          } else body = html;
+          break;
+        }
+
         case '/track': {
           if (req.method !== 'POST') {
             status = 405;
@@ -938,8 +973,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             );
             break;
           }
-          const raw = form.get('unit') ?? 'plain';
-          const unit = raw === 'copper' || raw === 'seconds' ? raw : 'plain';
+          const unit = trackUnit(form.get('unit'));
           const kind = form.get('kind') === 'set' ? 'set' : 'number';
           // A chosen entity must be one the addon actually holds, or the series would be created
           // and then never sample: a typo would look like a parser bug for as long as it existed.
@@ -949,8 +983,34 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           const label = (
             base ? `${base} · ${wanted}` : form.get('label') || segments[segments.length - 1] || 'value'
           ).slice(0, 80);
+          // The dialog's "each character separately": one pinned series per character, in one go.
+          const mode = form.get('mode');
+          if (mode === 'each' && kind === 'number') {
+            const choices = trackPreview(listAddons(installs), file, segments).entities.slice(0, 40);
+            const stem = (form.get('label') || segments.filter((s) => s !== '*').at(-1) || 'value').slice(0, 60);
+            const ids = choices.map((c) =>
+              store.addTrackedMetric({
+                addonFile: file.file,
+                globalName: segments[0] ?? '',
+                path: segments,
+                label: `${stem} · ${c.entity}`.slice(0, 80),
+                unit,
+                kind,
+                entity: c.entity,
+              }),
+            );
+            if (ids.length === 0) {
+              status = 400;
+              body = page('Bad request', '<h1>400</h1><p>That property has no characters to track separately.</p>', { active: 'addons' });
+              break;
+            }
+            addTrackedCards(store, form.getAll('dashboard'), ids, stem);
+            sampleTracked(store, installs);
+            redirect(`/tracked?id=${ids[0]}`);
+            return;
+          }
           let entity: string | null = null;
-          if (wanted) {
+          if (wanted || mode === 'one') {
             const rel = segments.slice(1);
             // Every account's copy: sampling follows whichever one holds the character.
             const keys = listAddons(installs)
@@ -986,6 +1046,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             kind,
             entity,
           });
+          addTrackedCards(store, form.getAll('dashboard'), [added], label);
           // Sample immediately so the first value appears without waiting for the next flush.
           sampleTracked(store, installs);
           res.writeHead(303, { location: `/tracked?id=${added}`, 'cache-control': 'no-store' });

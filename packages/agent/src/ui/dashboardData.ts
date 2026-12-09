@@ -60,7 +60,14 @@ export function metricScope(
 export type MetricShape = 'time' | 'split';
 export type CardView = 'stat' | 'bar' | 'pie' | 'line' | 'table';
 export type CardSpan = 1 | 2;
-export type Unit = 'damage' | 'healing' | 'count' | 'seconds' | 'copper' | 'plain';
+export type Unit = 'damage' | 'healing' | 'count' | 'seconds' | 'copper' | 'percent' | 'plain';
+
+/** The units a tracked value or a query can be shown in. Anything unknown reads as a plain number. */
+export const TRACK_UNITS = ['plain', 'copper', 'seconds', 'percent'] as const;
+export type TrackUnit = (typeof TRACK_UNITS)[number];
+export function trackUnit(raw: string | null | undefined): TrackUnit {
+  return (TRACK_UNITS as readonly string[]).includes(raw ?? '') ? (raw as TrackUnit) : 'plain';
+}
 
 export interface CardPoint {
   label: string;
@@ -182,12 +189,14 @@ export function defaultView(shape: MetricShape): CardView {
 export function formatUnit(value: number, unit: Unit): string {
   if (unit === 'copper') return quantity(value, 'copper');
   if (unit === 'seconds') return quantity(value, 'seconds');
+  if (unit === 'percent') return quantity(value, 'percent');
   return num(value);
 }
 
 export function formatUnitAxis(value: number, unit: Unit): string {
   if (unit === 'copper') return quantityAxis(value, 'copper');
   if (unit === 'seconds') return quantityAxis(value, 'seconds');
+  if (unit === 'percent') return quantityAxis(value, 'percent');
   return compact(value);
 }
 
@@ -197,6 +206,7 @@ export function colorForUnit(unit: Unit): string {
   if (unit === 'healing') return '#56d364';
   if (unit === 'copper') return '#ffd166';
   if (unit === 'seconds') return '#bc8cff';
+  if (unit === 'percent') return '#5fcf6b';
   return '#6ea8fe';
 }
 
@@ -432,7 +442,7 @@ function trackedMetrics(store: Store): MetricDef[] {
       label: m.label,
       group: 'tracked',
       shape: 'time',
-      unit: (m.unit === 'copper' || m.unit === 'seconds' ? m.unit : 'plain') as Unit,
+      unit: trackUnit(m.unit),
       stat: 'latest',
       description: `Sampled from ${m.addon_file} at every SavedVariables flush.`,
       points: (s, since, scope) => trackedPoints(s, m, since, scope),
@@ -459,7 +469,7 @@ function trackedPoints(
 ): CardPoint[] {
   if (scope?.hiddenMetrics?.has(metric.id)) return [];
   if (scope?.character && !trackedBelongsToScope(metric, scope)) return [];
-  const unit: Unit = metric.unit === 'copper' || metric.unit === 'seconds' ? metric.unit : 'plain';
+  const unit: Unit = trackUnit(metric.unit);
   return store
     .samples(metric.id, 2000)
     .filter((sample) => sinceMs === null || sample.ts_ms >= sinceMs)

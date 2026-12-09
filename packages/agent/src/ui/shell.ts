@@ -366,6 +366,20 @@ button.primary:hover { background: #21476f; }
 .down { color: var(--bad); }
 select.unit { background: #12181f; border: 1px solid var(--line); color: var(--ink); border-radius: 6px;
   padding: 6px 8px; font: inherit; }
+/* Forms used by the track dialog and the query editor. */
+form.track-dialog { display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin-top: 18px; }
+fieldset.track-mode { border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px 14px 12px; margin: 0;
+  display: flex; flex-direction: column; gap: 8px; }
+fieldset.track-mode legend { color: var(--ink-dim); font-size: 12px; padding: 0 4px; }
+fieldset.track-mode label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+label.field { display: flex; flex-direction: column; gap: 6px; color: var(--ink-dim); font-size: 12px; }
+label.field input, label.field select, label.field textarea { font: inherit; font-size: 14px; color: var(--ink);
+  background: #0f0e0b; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+a.button { display: inline-block; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent-dim);
+  background: linear-gradient(180deg, #2b2416, #1b1710); color: var(--accent-bright); font-weight: 600; white-space: nowrap; }
+a.button:hover { border-color: var(--accent); text-decoration: none; }
+.explore { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 18px 0 4px; }
 .kv { margin: 6px 0 0; padding: 0; list-style: none; }
 .kv li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
   border-bottom: 1px solid var(--line-soft); font-size: 13px; }
