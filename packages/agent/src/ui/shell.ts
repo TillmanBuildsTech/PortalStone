@@ -13,6 +13,7 @@ import { BACKDROP_CSS, bodyAttrs } from './backdrop';
 export type NavKey =
   | 'sessions'
   | 'dashboards'
+  | 'scorecards'
   | 'runs'
   | 'pvp'
   | 'people'
@@ -38,6 +39,8 @@ const ICONS: Record<NavKey | 'more', string> = {
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.8.7 3 2.4 3.5 5.2"/>',
   // a grid of tiles
   dashboards: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/>',
+  // a medal on its ribbon
+  scorecards: '<path d="M8 3l2.5 6M16 3l-2.5 6"/><circle cx="12" cy="15" r="5.5"/><path d="M12 12.4l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>',
   // a rising line
   tracked: '<path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/>',
   // a puzzle piece
@@ -83,6 +86,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Insights',
     items: [
       { key: 'dashboards', href: '/dashboards', label: 'Dashboards', short: 'Boards' },
+      { key: 'scorecards', href: '/scorecards', label: 'Scorecards', short: 'Scores' },
       { key: 'tracked', href: '/tracked', label: 'Tracked' },
     ],
   },

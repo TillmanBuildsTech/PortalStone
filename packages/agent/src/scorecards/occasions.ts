@@ -356,7 +356,7 @@ function characterOccasions(store: Store, card: Scorecard, hidden: Set<string>):
         link: `/session?id=${s.id}`,
         doc: {
           subject: { name: s.character_name ?? 'unknown', role: null, you: true },
-          occasion: { kind: 'session', zone: s.zone_name ?? '', startMs: s.start_ms, durationS: s.duration_s },
+          occasion: { kind: 'session', zone: s.zone_name ?? '', startMs: s.start_ms, durationS: s.duration_s, offsetMin: s.offset_min ?? 0 },
           ...numbers(rawOf(s)),
           ...encounterDocs(encBySession.get(s.id) ?? []),
         },
@@ -365,7 +365,7 @@ function characterOccasions(store: Store, card: Scorecard, hidden: Set<string>):
     return out;
   }
   // Days and weeks: sessions summed within the window, in the log's own local time.
-  const groups = new Map<string, { key: string; name: string; label: string; start: number; end: number; raw: Raw; enc: EncounterRow[]; zones: Set<string>; sessions: number }>();
+  const groups = new Map<string, { key: string; name: string; label: string; start: number; end: number; raw: Raw; enc: EncounterRow[]; zones: Set<string>; sessions: number; offsetMin: number }>();
   for (const s of sessions) {
     const key = charKey(s.character_guid, s.character_name);
     if (!wantsSelf(card, key, hidden) || !zoneOk(card, s.zone_name ?? '')) continue;
@@ -373,7 +373,7 @@ function characterOccasions(store: Store, card: Scorecard, hidden: Set<string>):
     const label = card.grain === 'day' ? day : weekStart(day);
     const windowStart = Date.parse(`${label}T00:00:00Z`) - (s.offset_min ?? 0) * 60_000;
     const windowEnd = windowStart + (card.grain === 'day' ? 1 : 7) * 86400_000 - 1;
-    const g = groups.get(`${key}\u0000${label}`) ?? { key, name: s.character_name ?? 'unknown', label, start: windowStart, end: windowEnd, raw: { ...ZERO }, enc: [], zones: new Set(), sessions: 0 };
+    const g = groups.get(`${key}\u0000${label}`) ?? { key, name: s.character_name ?? 'unknown', label, start: windowStart, end: windowEnd, raw: { ...ZERO }, enc: [], zones: new Set(), sessions: 0, offsetMin: s.offset_min ?? 0 };
     g.raw = add(g.raw, rawOf(s));
     g.enc.push(...(encBySession.get(s.id) ?? []));
     if (s.zone_name) g.zones.add(s.zone_name);
@@ -394,7 +394,7 @@ function characterOccasions(store: Store, card: Scorecard, hidden: Set<string>):
       link: null,
       doc: {
         subject: { name: g.name, role: null, you: true },
-        occasion: { kind: card.grain, zone: null, startMs: g.start, durationS: round(g.raw.durationS), label: g.label, sessions: g.sessions },
+        occasion: { kind: card.grain, zone: null, startMs: g.start, durationS: round(g.raw.durationS), label: g.label, sessions: g.sessions, offsetMin: g.offsetMin },
         ...numbers(g.raw),
         ...encounterDocs(g.enc),
       },
@@ -424,6 +424,7 @@ function instanceOccasions(store: Store, card: Scorecard, hidden: Set<string>): 
   const memberStmt = store.db.prepare('SELECT * FROM member_stat WHERE segment_id = ? AND encounter_id IS NULL');
   const encMemberStmt = store.db.prepare('SELECT * FROM member_stat WHERE encounter_id = ?');
   const manual = memberRoles(store);
+  const offsets = new Map((store.db.prepare('SELECT id, offset_min FROM session').all() as { id: number; offset_min: number | null }[]).map((r) => [r.id, r.offset_min ?? 0]));
   const segRaw = (s: SegmentRow, overheal: number | null): Raw => ({
     durationS: s.duration_s,
     engagedS: s.engaged_s,
@@ -464,7 +465,7 @@ function instanceOccasions(store: Store, card: Scorecard, hidden: Set<string>): 
   }
 
   const out: Built[] = [];
-  const emit = (base: { key: string; tsMs: number; endMs: number; link: string | null; zone: string; kind: string; selfKey: string; selfName: string; selfRaw: Raw; extra: Record<string, unknown>; memberRows: MemberRow[]; durationS: number }): void => {
+  const emit = (base: { key: string; tsMs: number; endMs: number; link: string | null; zone: string; kind: string; selfKey: string; selfName: string; selfRaw: Raw; extra: Record<string, unknown>; memberRows: MemberRow[]; durationS: number; offsetMin: number }): void => {
     const members = [...foldMembers(base.memberRows, base.durationS).values()];
     const roles = new Map<string, Role>();
     const roleSource = new Map<string, string>();
@@ -475,7 +476,7 @@ function instanceOccasions(store: Store, card: Scorecard, hidden: Set<string>): 
     }
     const ctx = members.length >= 2 ? groupContext(members, roles) : new Map();
     const youActive = base.selfRaw.engagedS || base.durationS;
-    const occ = { kind: base.kind, zone: base.zone, startMs: base.tsMs, durationS: round(base.durationS) };
+    const occ = { kind: base.kind, zone: base.zone, startMs: base.tsMs, durationS: round(base.durationS), offsetMin: base.offsetMin };
     if (card.subjects === 'members') {
       for (const m of members) {
         if (!m.you && hidden.has(m.guid)) continue;
@@ -565,6 +566,7 @@ function instanceOccasions(store: Store, card: Scorecard, hidden: Set<string>): 
             extra: { boss: e.boss_name ?? '', success: e.success === 1, ...encounterDocs([e]) },
             memberRows: rows,
             durationS: e.duration_s,
+            offsetMin: offsets.get(e.session_id) ?? 0,
           });
         }
       }
@@ -592,6 +594,7 @@ function instanceOccasions(store: Store, card: Scorecard, hidden: Set<string>): 
       extra: { timeVsAvg: tva, runs: u.segments.length, ...encounterDocs(u.segments.flatMap(encOf)) },
       memberRows: rows,
       durationS,
+      offsetMin: offsets.get(first.session_id) ?? 0,
     });
   }
   return out;
