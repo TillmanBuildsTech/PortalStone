@@ -10,6 +10,7 @@ import { cards, emptyState, kindPill, metas, page, section, specPill, table } fr
 import { compact, dayLabel, delta, dur, esc, num, pct, quantity, when } from '../format';
 import { abilityTable, castsByRankTable, deathSummary } from '../parts';
 import type { Ctx } from '../context';
+import { visibleTrackedMetrics } from '../owners';
 import { perHourLabel, throughputFrom } from './sessionStats';
 import { sessionCompare, MIN_ZONE, type Basis, type SessionCompare } from './sessionCompare';
 import { changesAcrossSessions, changesAfterSession, type SessionChange } from '../../tracking';
@@ -39,10 +40,12 @@ export function renderSession(ctx: Ctx, id: number, opts: { basis?: Basis | null
   // began and at the first flush after it ended. No bracket means unknown, never zero. Flushes that
   // follow with no later session to claim them are shown separately: play after the last combat
   // event writes nothing to the combat log, but it does change these values.
-  const tracked = store.trackedMetrics();
+  // A hidden character's values are not shown, but every session still brackets the flushes: the
+  // one that follows a hidden character's play is not this session's change.
+  const tracked = visibleTrackedMetrics(store, ctx.installs);
   const samplesByMetric = new Map(tracked.map((m) => [m.id, store.samples(m.id, 1000)]));
   const allSessions = store
-    .listSessions(500)
+    .listSessions(500, null, { includeHidden: true })
     .map((row) => ({ id: row.id, start_ms: row.start_ms, end_ms: row.end_ms }));
   const trackedChanges = tracked.length
     ? (changesAcrossSessions(tracked, samplesByMetric, allSessions).get(id) ?? [])

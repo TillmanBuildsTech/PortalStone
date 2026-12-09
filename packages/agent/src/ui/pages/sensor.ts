@@ -10,6 +10,7 @@ import { dur, esc, num, quantity, when } from '../format';
 import { emptyState, metas, page, section, table } from '../shell';
 import type { Ctx } from '../context';
 import { isCharacter } from '../../characters';
+import { ownerOfName } from '../owners';
 import { readSensor, SENSOR_FILE, type SensorCharacter } from '../../sensor';
 
 export function renderSensor(ctx: Ctx): string {
@@ -33,7 +34,13 @@ export function renderSensor(ctx: Ctx): string {
   }
 
   const scope = { name: ctx.characterName, guid: ctx.characterGuid };
-  const chars = read.chars.filter((c) =>
+  // A hidden character's sensor data is left out like the rest of them.
+  const hidden = ctx.store.hiddenKeys();
+  const roster = hidden.size ? ctx.store.characters({ includeHidden: true }) : [];
+  const visible = hidden.size
+    ? read.chars.filter((c) => !hidden.has(ownerOfName(roster, c.key, c.meta.guid).key))
+    : read.chars;
+  const chars = visible.filter((c) =>
     ctx.character ? isCharacter(scope, { name: c.meta.name, guid: c.meta.guid }) : true,
   );
 
@@ -47,7 +54,7 @@ export function renderSensor(ctx: Ctx): string {
         : read.file
           ? `flushed ${when(read.file.mtimeMs, 0)}`
           : null,
-      `${num(read.chars.length)} character${read.chars.length === 1 ? '' : 's'}`,
+      `${num(visible.length)} character${visible.length === 1 ? '' : 's'}`,
       ctx.characterName ? `scoped to ${esc(ctx.characterName)}` : null,
     ])}`;
 

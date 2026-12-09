@@ -9,6 +9,7 @@
  * the layout persistence are enhancements layered on top of plain server-rendered HTML.
  */
 import type { Ctx } from '../context';
+import { hiddenMetricIds } from '../owners';
 import { columnChart, lineChart, pieChart } from '../charts';
 import { emptyState, metas, page, section, table } from '../shell';
 import { ago, esc, num, pct, plural } from '../format';
@@ -262,7 +263,12 @@ interface CardFormPage {
 }
 
 function renderCardForm(ctx: Ctx, form: CardFormPage): string {
-  const catalog = metricCatalog(ctx.store);
+  // A hidden character's series are not offered for a new card; one already on the card being
+  // edited stays selectable, so editing the card does not silently swap its metric.
+  const hidden = hiddenMetricIds(ctx.store, ctx.installs);
+  const catalog = metricCatalog(ctx.store).filter(
+    (m) => m.id === form.values.metric || !(m.id.startsWith('tracked:') && hidden.has(Number(m.id.slice(8)))),
+  );
   const byGroup = new Map<string, MetricDef[]>();
   for (const metric of catalog) byGroup.set(metric.group, [...(byGroup.get(metric.group) ?? []), metric]);
 
@@ -403,7 +409,7 @@ function previewCard(ctx: Ctx, values: CardFormValues): string {
     metric,
     values.rangeMinutes,
     Date.now(),
-    metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs),
+    metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs, ctx.store),
   );
   const title = values.title || metric.label;
   const tier = cardTier(values.w, values.h);
@@ -485,7 +491,7 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
       metric,
       range,
       Date.now(),
-      metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs),
+      metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs, ctx.store),
     );
     body = `${coerced ? `<div class="notice warn" style="margin:8px 0">${esc(view)} does not fit a ${
       metric.shape === 'time' ? 'metric measured over time' : 'metric split into categories'
