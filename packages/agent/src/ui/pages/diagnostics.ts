@@ -54,7 +54,9 @@ export function renderDiagnostics(ctx: Ctx): string {
       ? `<a class="pill bad" href="#err-${logAnchor(String(l.path))}" title="${esc(l.last_error)}">${esc(
           String(l.last_error).split(': ')[0],
         )}</a>`
-      : `<span class="pill ok">ok</span>`;
+      : l.layout
+        ? `<span class="pill ok">ok</span>`
+        : `<span class="pill">no combat yet</span>`;
     const read = Number(l.bytes) > 0 ? Math.round((Number(l.offset) / Number(l.bytes)) * 100) : 0;
     const path = String(l.path);
     return `<tr id="${logAnchor(path)}"${l.last_error ? ' class="err"' : ''}>

@@ -29,6 +29,25 @@ function install(path: string): InstallInfo {
 }
 
 describe('incremental scan', () => {
+  it('does not call a log without combat an error, and clears one an older version stored', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'portalstone-scan-idle-'));
+    const path = join(dir, 'WoWCombatLog-z.txt');
+    writeFileSync(path, makeLog({ header: true, zone: null, encounter: null }));
+    const store = new Store(join(dir, 'db.sqlite'));
+    const file = install(path).flavors[0]!.logs[0]!;
+    store.saveLogProgress({
+      path, flavor: '_forever_', bytes: file.bytes, mtimeMs: file.mtimeMs, offset: 0, layout: null, lines: 0,
+      unparsed: 0, unknownLines: 0, build: null, advanced: null, characterGuid: null, characterName: null,
+      lastError: 'no_damage_events: nothing to calibrate on', scannedMs: Date.now(),
+    });
+
+    expect((await scan(store, [install(path)]))[0]?.action).toBe('idle');
+    expect(store.logState(path)?.last_error).toBeNull();
+    expect((await scan(store, [install(path)]))[0]?.action).toBe('skipped');
+
+    store.close();
+  });
+
   it('reads a log once, then skips it while it is unchanged', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'portalstone-scan-'));
     const path = join(dir, 'WoWCombatLog-x.txt');

@@ -7,9 +7,9 @@
  * it has seen, not by how far it has read: a session that opens with a long non-combat stretch
  * (buffing in a city, the auction house, idling) can push the first real hit thousands of lines in,
  * and giving up at a fixed line count threw the whole log away. So we keep reading until there are
- * enough damage events to calibrate on, with a generous line cap only as a safety valve against a
- * log that never fights. If nothing fits, the ingest fails with a named reason and a diagnostic
- * table — it does not return zeroes.
+ * enough damage events to calibrate on, with a generous line cap, counted from the first hit, only as
+ * a safety valve against hits too sparse to ever fill the window. If nothing fits, the ingest fails
+ * with a named reason and a diagnostic table — it does not return zeroes.
  */
 import { createReadStream } from 'node:fs';
 import { Aggregator, type BagSnapshot, type SessionResult } from './aggregate';
@@ -48,7 +48,7 @@ export interface IngestOptions {
   encounterGapMs?: number;
   /** stop after this many bytes (0 = whole file) */
   maxBytes?: number;
-  /** safety cap: give up searching for a layout after this many lines without enough damage events */
+  /** safety cap: give up this many lines after the first damage event if no layout has fitted */
   maxCalibrationLines?: number;
   /** damage events needed before attempting calibration */
   calibrationSamples?: number;
@@ -140,7 +140,6 @@ export interface IngestFail {
 export type IngestResult = IngestOk | IngestFail;
 
 interface RawLine {
-  line: string;
   ms: number;
   offsetMin: number;
   event: string;
@@ -150,10 +149,9 @@ interface RawLine {
 
 const DEFAULTS = {
   // A safety valve, not the working window: calibration triggers on damage-event count
-  // (calibrationSamples) for any log that fights, long before this. It only bites a log that is
-  // almost entirely non-combat, and bounds how much gets buffered before we give up on it. Sized
-  // well above a realistic pre-combat stretch — a buffing session before a dungeon pull has been
-  // seen to run past 5,000 lines with the first five hits only arriving near 5,600.
+  // (calibrationSamples) for any log that fights, long before this. It is counted from the first
+  // damage event: time spent crafting or standing in a city before it says nothing about whether the
+  // layout can be read, however long it lasts.
   maxCalibrationLines: 50000,
   calibrationSamples: 200,
 };
@@ -218,6 +216,7 @@ export async function ingest(opts: IngestOptions): Promise<IngestResult> {
 
   const buffered: RawLine[] = [];
   const samples: CalibrationSample[] = [];
+  let firstSampleAt = 0;
 
   const tryCalibrate = (): Calibration => {
     const c = calibrate(samples);
@@ -262,7 +261,6 @@ export async function ingest(opts: IngestOptions): Promise<IngestResult> {
     const params = fields.slice(1);
     const byteStart = endOffset;
     const raw: RawLine = {
-      line: l.line,
       ms: stamp.ms,
       offsetMin: stamp.offsetMin,
       event,
@@ -273,8 +271,11 @@ export async function ingest(opts: IngestOptions): Promise<IngestResult> {
 
     if (!layout) {
       buffered.push(raw);
-      if (DAMAGE_EVENTS.has(event)) samples.push({ event, params });
-      const windowFull = buffered.length >= maxCalibrationLines;
+      if (DAMAGE_EVENTS.has(event)) {
+        if (samples.length === 0) firstSampleAt = buffered.length - 1;
+        samples.push({ event, params });
+      }
+      const windowFull = samples.length > 0 && buffered.length - firstSampleAt >= maxCalibrationLines;
       const enoughSamples = samples.length >= calibrationSamples;
       if (windowFull || enoughSamples) {
         const c = tryCalibrate();

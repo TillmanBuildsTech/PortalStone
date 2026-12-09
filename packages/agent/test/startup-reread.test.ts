@@ -11,7 +11,7 @@ const main = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
 describe('the one-time re-read after an upgrade', () => {
-  it('happens once, even when a log can never be parsed', async () => {
+  it('happens once, even when a log has nothing to parse', async () => {
     const root = mkdtempSync(join(tmpdir(), 'portalstone-reread-'));
     const logs = join(root, 'wow', '_retail_', 'Logs');
     mkdirSync(logs, { recursive: true });
@@ -26,7 +26,8 @@ describe('the one-time re-read after an upgrade', () => {
 
     const first = await start();
     expect(first).toContain('re-reading logs once');
-    expect(first).toContain('no_damage_events');
+    expect(first).toContain('no combat yet');
+    expect(first).toContain('0 error(s)');
     expect(await start()).not.toContain('re-reading logs once');
   }, 60_000);
 });
