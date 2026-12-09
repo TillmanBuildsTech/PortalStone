@@ -1,7 +1,7 @@
 /**
  * Which version a push publishes, decided from the branch and the tags that already exist.
  *
- *   main              the next beta of the version being worked on: <base>-beta.<n>
+ *   main            the next beta of the version being worked on: <base>-beta.<n>
  *   release/<x.y.z>   the stable release x.y.z
  *
  * `base` starts at package.json's version and moves past anything already released as stable, so

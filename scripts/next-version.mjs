@@ -19,7 +19,7 @@ const { version: packageVersion } = JSON.parse(readFileSync(join(root, 'package.
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
 const tags = git('tag', '--list', 'v*');
 
-/** A release branch is always published. Main is, when the downloads would differ from the last one. */
+/** A release branch is always published. Master is, when the downloads would differ from the last one. */
 function worthPublishing() {
   if (branch !== 'main' || tags.length === 0) return true;
   const [last] = git('describe', '--tags', '--abbrev=0', '--match', 'v*');

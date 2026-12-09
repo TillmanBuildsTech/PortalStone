@@ -2,7 +2,7 @@ name: ci
 
 # Every pull request runs the tests and builds both downloads. A push to main or to a release branch
 # also publishes them as a GitHub Release (see docs/RELEASING.md):
-#   main              a beta, marked prerelease, if anything that goes into the downloads changed
+#   main            a beta, marked prerelease, if anything that goes into the downloads changed
 #   release/<x.y.z>   the stable release x.y.z
 # The version is chosen by scripts/next-version.mjs; publishing creates the tag.
 on:
