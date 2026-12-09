@@ -2,23 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { affectsDist, nextVersion } from '../../../scripts/lib/next-version.mjs';
 
 const betas = ['v0.1.0-beta.1', 'v0.1.0-beta.2', 'v0.1.0-beta.3'];
-const master = (tags: string[], packageVersion = '0.1.0') => nextVersion({ branch: 'master', packageVersion, tags });
+const main = (tags: string[], packageVersion = '0.1.0') => nextVersion({ branch: 'main', packageVersion, tags });
 const release = (branch: string, tags: string[]) => nextVersion({ branch, packageVersion: '0.1.0', tags });
 
-describe('nextVersion on master', () => {
+describe('nextVersion on main', () => {
   it('numbers the next beta after the highest one, not by tag order', () => {
-    expect(master(betas).version).toBe('0.1.0-beta.4');
-    expect(master(['v0.1.0-beta.10', 'v0.1.0-beta.9']).version).toBe('0.1.0-beta.11');
-    expect(master([]).version).toBe('0.1.0-beta.1');
+    expect(main(betas).version).toBe('0.1.0-beta.4');
+    expect(main(['v0.1.0-beta.10', 'v0.1.0-beta.9']).version).toBe('0.1.0-beta.11');
+    expect(main([]).version).toBe('0.1.0-beta.1');
   });
 
   it('moves past a version once it is released as stable', () => {
-    expect(master([...betas, 'v0.1.0']).version).toBe('0.1.1-beta.1');
-    expect(master(['v0.1.0', 'v0.1.1-beta.1']).version).toBe('0.1.1-beta.2');
+    expect(main([...betas, 'v0.1.0']).version).toBe('0.1.1-beta.1');
+    expect(main(['v0.1.0', 'v0.1.1-beta.1']).version).toBe('0.1.1-beta.2');
   });
 
   it('follows package.json when it is ahead of the last stable', () => {
-    expect(master(['v0.1.0'], '0.2.0').version).toBe('0.2.0-beta.1');
+    expect(main(['v0.1.0'], '0.2.0').version).toBe('0.2.0-beta.1');
   });
 });
 
