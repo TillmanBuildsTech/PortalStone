@@ -9,7 +9,7 @@ description: How to install PortalStone and read every page of it.
 PC, keeps the history, and shows it in your browser. Your data stays on your computer: no account, no
 upload.</p>
 
-![The Sessions page: totals, a bar per session and every session you have played](images/screens/sessions.webp)
+![A tour of PortalStone: the Sessions page, one session's detail, Runs, PvP, People, a dashboard, a tracked gold chart, and the phone layout](images/demo.gif)
 
 New here? Start with **[Getting started](guide/getting-started.md)**. It takes about five minutes.
 
