@@ -32,6 +32,7 @@ import { selfCheck } from './selfcheck';
 import { parseMembers, sampleTracked } from './tracking';
 import { queryPool } from './query/pool';
 import { sampleQueries } from './query/sample';
+import { gradeAll } from './scorecards/evaluate';
 import { itemIdsIn, refreshItemNames } from './items';
 import { ensureSensorMetrics, readSensor } from './sensor';
 import { lanAddresses, primaryLanAddress } from './net';
@@ -158,6 +159,13 @@ async function main(): Promise<void> {
         trackedReason.set(key, r.reason!);
         console.log(`  query: ${r.query.name} not sampled — ${r.reason}`);
       }
+    }
+    // Scorecards: grade what is new (and the newest occasion again, which may have grown).
+    try {
+      const graded = await gradeAll(store, installs, queryPool());
+      if (graded > 0 && changed > 0) console.log(`  scorecards: ${graded} grade(s) updated`);
+    } catch (err) {
+      console.warn(`  scorecards: ${(err as Error).message}`);
     }
     // Item names are optional and cached: this only asks for ids still unknown, a few per scan.
     const itemIds = store

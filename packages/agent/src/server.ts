@@ -52,6 +52,7 @@ import { listAddons, readAddon } from './addons';
 import { collectValues, entityOptions, pinEntity } from '../../core/src/savedvars/shape';
 import { isTable } from '../../core/src/savedvars/lua';
 import type { Channel, UpdateState } from './update';
+import { handleScorecards } from './scorecards/routes';
 
 /**
  * The update subsystem, as the server sees it. main.ts owns the cached state and the install
@@ -217,6 +218,14 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   },
   '/assets/addons.css': {
     file: shippedAsset('addons.css') ?? fileURLToPath(new URL('./ui/assets/addons.css', import.meta.url)),
+    type: 'text/css; charset=utf-8',
+  },
+  '/assets/scorecard.js': {
+    file: shippedAsset('scorecard.js') ?? fileURLToPath(new URL('./ui/assets/scorecard.js', import.meta.url)),
+    type: 'text/javascript; charset=utf-8',
+  },
+  '/assets/scorecard.css': {
+    file: shippedAsset('scorecard.css') ?? fileURLToPath(new URL('./ui/assets/scorecard.css', import.meta.url)),
     type: 'text/css; charset=utf-8',
   },
   '/assets/dashboard.css': {
@@ -1411,6 +1420,22 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           break;
 
         default: {
+          if (url.pathname.startsWith('/scorecard') || url.pathname.startsWith('/api/scorecard')) {
+            const r = await handleScorecards(ctx, req, url);
+            if (r && 'redirect' in r) {
+              redirect(r.redirect);
+              return;
+            }
+            if (r) {
+              status = r.status ?? 200;
+              body = r.body;
+              if (r.type) type = r.type;
+            } else {
+              status = 404;
+              body = notFound('That scorecard no longer exists.');
+            }
+            break;
+          }
           // Your local art, served as raw bytes straight from the folder beside the database.
           if (url.pathname.startsWith('/art/')) {
             const art = resolveArt(opts.dbPath, decodeURIComponent(url.pathname.slice('/art/'.length)));
