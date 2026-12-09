@@ -1,6 +1,7 @@
 import type { InstallInfo } from '../discover';
 import type { Store } from '../store';
 import type { UpdateState } from '../update';
+import type { Backdrop, Dim } from './backdrop';
 
 /** Everything a page needs to render. Passed by reference so scan status is always live. */
 export interface LastScan {
@@ -43,6 +44,8 @@ export interface Ctx {
    * version line. Absent in unit tests that build a Ctx by hand; the banner is then simply omitted.
    */
   update?: UpdateState;
+  /** The chosen page backdrop (Appearance page). Absent in hand-built test contexts: the default. */
+  backdrop?: { backdrop: Backdrop; dim: Dim };
 }
 
 /** The scope fields of a Ctx, from a raw `?char=` value. */

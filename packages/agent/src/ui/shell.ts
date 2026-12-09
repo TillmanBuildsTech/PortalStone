@@ -8,6 +8,7 @@ import { ago, dur, esc, num, plural } from './format';
 import type { Ctx } from './context';
 import { VERSION } from '../../../core/src/version';
 import type { UpdateState } from '../update';
+import { BACKDROP_CSS, bodyAttrs } from './backdrop';
 
 export type NavKey =
   | 'sessions'
@@ -19,6 +20,7 @@ export type NavKey =
   | 'sensor'
   | 'tracked'
   | 'connect'
+  | 'appearance'
   | 'diagnostics';
 
 /**
@@ -44,6 +46,8 @@ const ICONS: Record<NavKey | 'more', string> = {
   sensor: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   // a phone
   connect: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.2"/><path d="M11 17.5h2"/>',
+  // a painter's palette
+  appearance: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.6-2.1-.5-1.3.4-2.4 1.8-2.4H18a2.5 2.5 0 0 0 2.5-2.6C20.3 8 16.6 3.5 12 3.5z"/><circle cx="7.8" cy="11" r="1.1"/><circle cx="10.5" cy="7.5" r="1.1"/><circle cx="14.8" cy="7.8" r="1.1"/>',
   // a pulse line
   diagnostics: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
   more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -88,6 +92,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { key: 'addons', href: '/addons', label: 'Addons' },
       { key: 'sensor', href: '/sensor', label: 'Sensor' },
       { key: 'connect', href: '/connect', label: 'Connect a phone' },
+      { key: 'appearance', href: '/appearance', label: 'Appearance' },
       { key: 'diagnostics', href: '/diagnostics', label: 'Diagnostics' },
     ],
   },
@@ -423,10 +428,10 @@ body {
 /* Your own art (optional): drop background.jpg (or .png/.webp) into the art/ folder beside the
  * database and the whole app sits on it, WoW-login style. Absent, this paints nothing and the
  * authored backdrop below shows through — nothing is fetched from the network either way. */
-body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(9,10,12,.66), rgba(9,10,12,.80) 55%, rgba(9,10,12,.88)),
-    url("/art/background") center / cover no-repeat fixed; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none; }
+/* Which backdrop paints (a theme, the legacy art/background, or a picked image) is set per page
+ * by data-bd on <body>; the rules live in backdrop.ts and the choice on the Appearance page. */
+${BACKDROP_CSS}
 /* A faint portal sigil, drawn here (no imported art), so the empty corners still read as Warcraft. */
 body::after { content: ""; position: fixed; right: -70px; bottom: -90px; width: 560px; height: 560px;
   z-index: -1; pointer-events: none; opacity: .9;
@@ -756,7 +761,7 @@ export function page(title: string, body: string, opts: PageOptions = {}): strin
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="${FAVICON}">
 <title>${esc(title)} · PortalStone</title><style>${CSS}</style>${styles}${scripts}</head>
-<body><input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
+<body${bodyAttrs(opts.ctx?.dbPath, opts.ctx?.backdrop?.backdrop ?? { kind: 'auto' }, opts.ctx?.backdrop?.dim ?? 'normal')}><input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
 <header><div class="bar">
 <label for="nav-toggle" class="hamburger" aria-hidden="true"><span></span><span></span><span></span>${dot}</label>
 ${brand('pg-h')}

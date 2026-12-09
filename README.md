@@ -40,6 +40,7 @@ installing PortalStone and every page of the app, with screenshots.
 | [**Tracked**](docs/guide/tracked.md) | Values you follow over time, such as gold per character and across accounts |
 | [**Addons**](docs/guide/addons.md) | What your installed addons have saved, with any number available to track |
 | [**Sensor**](docs/guide/sensor.md) | Each character's spec, gear, professions, lockouts and played time |
+| [**Appearance**](docs/guide/appearance.md) | A colour theme, or your own wallpaper, behind every page |
 
 ## What you need
 
