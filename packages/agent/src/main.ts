@@ -176,7 +176,8 @@ async function main(): Promise<void> {
     state: () => updateState,
     setChannel: async (ch) => {
       store.setMeta('update.channel', ch);
-      updateState = { ...updateState, channel: ch };
+      // Drop the old offer first: if the check fails, it must not linger from the other choice.
+      updateState = { ...updateState, channel: ch, latest: null };
       await refreshUpdate(ch);
     },
     recheck: async () => {

@@ -756,6 +756,17 @@ export function scanStatus(ctx: Ctx | undefined): string {
     <span>${label}</span></a>`;
 }
 
+/** Ticked, pre-releases are offered as well as stable releases. Saves as soon as it is clicked. */
+export function preReleaseToggle(u: UpdateState): string {
+  // An unticked box sends nothing, so the hidden field is what says "stable".
+  return `<form method="post" action="/api/update/channel">
+    <input type="hidden" name="channel" value="stable">
+    <label><input type="checkbox" name="channel" value="beta" autocomplete="off"${
+      u.channel === 'beta' ? ' checked' : ''
+    } onchange="this.form.submit()"> Include pre-releases</label>
+  </form>`;
+}
+
 /**
  * The strip under the header. Three states:
  *   - applying: a live progress line that polls /api/update and reloads when the new build answers
@@ -802,7 +813,7 @@ export function updateBanner(u: UpdateState): string {
   return `<div class="update-bar"><div class="inner">
     <span class="msg"><b>PortalStone v${esc(l.version)}</b> is available${beta}</span>
     <span class="ver">you're on v${esc(u.current)}</span>
-    <span class="actions"><a href="${esc(l.url)}" target="_blank" rel="noopener">View changes</a>${action}</span>
+    <span class="actions">${preReleaseToggle(u)}<a href="${esc(l.url)}" target="_blank" rel="noopener">View changes</a>${action}</span>
   </div></div>`;
 }
 
