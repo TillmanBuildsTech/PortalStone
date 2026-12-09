@@ -5,6 +5,10 @@
 
 # PortalStone
 
+[![Latest release](https://img.shields.io/github/v/release/TillmanBuildsTech/PortalStone?include_prereleases&sort=semver&filter=v*&label=release)](https://github.com/TillmanBuildsTech/PortalStone/releases)
+[![CI](https://github.com/TillmanBuildsTech/PortalStone/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/TillmanBuildsTech/PortalStone/actions/workflows/release.yml?query=branch%3Amain)
+[![Virus scan](https://img.shields.io/github/check-runs/TillmanBuildsTech/PortalStone/main?nameFilter=virus-scan&label=virus%20scan)](https://github.com/TillmanBuildsTech/PortalStone/actions/workflows/release.yml?query=branch%3Amain)
+
 **See what your World of Warcraft sessions actually looked like.** PortalStone reads the combat log
 and addon data the game already writes to your PC, keeps the history, and shows it in your browser.
 Your data stays on your computer: no account, no upload.

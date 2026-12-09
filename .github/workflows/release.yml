@@ -85,8 +85,6 @@ jobs:
   windows-smoke:
     needs: build
     runs-on: windows-latest
-    outputs:
-      definitions: ${{ steps.scan.outputs.definitions }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -116,9 +114,6 @@ jobs:
         env:
           PORTALSTONE_VERSION: ${{ needs.build.outputs.version }}
         run: ./scripts/smoke-installer.ps1 -Setup "dist/PortalStone-Setup-$env:PORTALSTONE_VERSION.exe"
-      - name: Virus scan everything that would be published
-        id: scan
-        run: ./scripts/scan-release.ps1 -Path dist
       - uses: actions/upload-artifact@v4
         with:
           name: installer
@@ -127,8 +122,35 @@ jobs:
             dist/PortalStone-Setup-*.exe.sha256
           if-no-files-found: error
 
-  publish:
+  # A job of its own so that it has its own status: the README's virus scan badge reads it by name.
+  virus-scan:
     needs: [build, windows-smoke]
+    runs-on: windows-latest
+    outputs:
+      definitions: ${{ steps.scan.outputs.definitions }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist
+      # The setup file compresses what it carries, so the app's files are scanned unpacked too.
+      - name: Unpack the app
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist/portalstone | Out-Null
+          tar -xf "dist/portalstone-$env:VERSION.zip" -C dist/portalstone
+      - name: Virus scan everything that would be published
+        id: scan
+        run: ./scripts/scan-release.ps1 -Path dist
+
+  publish:
+    needs: [build, windows-smoke, virus-scan]
     if: needs.build.outputs.publish == 'true' # never set for a pull request
     runs-on: ubuntu-latest
     permissions:
@@ -159,7 +181,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
           NOTES_START_TAG: ${{ needs.build.outputs.notes_start_tag }}
-          DEFINITIONS: ${{ needs.windows-smoke.outputs.definitions }}
+          DEFINITIONS: ${{ needs.virus-scan.outputs.definitions }}
         run: |
           FLAGS=()
           if [[ "$PRERELEASE" == "true" ]]; then FLAGS+=(--prerelease); fi

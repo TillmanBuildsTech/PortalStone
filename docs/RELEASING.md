@@ -125,7 +125,8 @@ CI's `windows-smoke` job runs before anything is published: it installs the real
 stand-in app (`npm run smoke`), then builds the setup wizard (`npm run installer`, from
 `installer/`) and installs, runs and uninstalls it (`scripts/smoke-installer.ps1`).
 
-It then scans everything in `dist/` with Microsoft Defender (`scripts/scan-release.ps1`). The scan
+The `virus-scan` job then scans the files to be published, and the app unpacked, with Microsoft
+Defender (`scripts/scan-release.ps1`). The README's virus scan badge reads this job by name. The scan
 first has to report the harmless EICAR test file, so a scanner that is switched off cannot pass. A
 detection stops the release; if it is a false positive,
 [submit the file to Microsoft](https://www.microsoft.com/wdsi/filesubmission) and re-run once the
