@@ -220,7 +220,19 @@ h2 .hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var
 .card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius);
   padding: 9px 12px 10px; }
 .card .k { color: var(--ink-faint); font-size: 10.5px; text-transform: uppercase;
-  letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  letter-spacing: .07em; line-height: 1.3; overflow-wrap: anywhere; }
+/* Something to the side: anything that scrolls sideways fades out at the edge that has more, so a
+ * cut-off column reads as "swipe" rather than "missing". The class is kept current by the script
+ * at the end of the page. */
+.scroll.more-r, .chart.more-r, .chart-scroll.more-r {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.chart.more-l, .chart-scroll.more-l {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px);
+  mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.chart.more-l.more-r, .chart-scroll.more-l.more-r {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .card .v { font-size: 18px; color: var(--ink-strong); font-variant-numeric: tabular-nums;
   line-height: 1.35; }
 .card .v small { font-size: 11.5px; color: var(--ink-faint); font-weight: 400; letter-spacing: 0; }
@@ -583,7 +595,6 @@ tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
   .chart:not(.pie) svg, .chart-scroll svg { min-width: 560px; }
   .dash-card .chart svg, .dash-card .chart-scroll svg { min-width: 0; }
   .dash-card .chart, .dash-card .chart-scroll { margin-right: 0; padding-right: 0; }
-  .card .k { white-space: normal; line-height: 1.3; }
   /* Section headings: the explanation drops under the title instead of squeezing it. */
   h2 { flex-wrap: wrap; row-gap: 2px; margin-top: 26px; }
   h2 .hint { flex: 1 0 100%; font-size: 12px; line-height: 1.45; }
@@ -680,6 +691,21 @@ export function withCharacter(href: string, character: string | null | undefined
   return `${href}${href.includes('?') ? '&' : '?'}char=${encodeURIComponent(character)}`;
 }
 
+/**
+ * Sideways scrolling, made visible. Charts over time open at their newest end (a phone otherwise
+ * showed the oldest sessions and hid the newest off-screen), and every sideways scroller gets a
+ * fade on the side that has more, kept current as it scrolls and as the window resizes.
+ */
+const SCROLL_HINTS = `<script>(function(){
+  function mark(el){var max=el.scrollWidth-el.clientWidth;
+    el.classList.toggle('more-r',max>4&&el.scrollLeft<max-4);el.classList.toggle('more-l',el.scrollLeft>4);}
+  function all(){return document.querySelectorAll('.scroll,.chart,.chart-scroll');}
+  all().forEach(function(el){
+    if(el.hasAttribute('data-end')&&el.scrollWidth>el.clientWidth)el.scrollLeft=el.scrollWidth;
+    mark(el);el.addEventListener('scroll',function(){mark(el);},{passive:true});});
+  window.addEventListener('resize',function(){all().forEach(mark);});
+})();</script>`;
+
 export function page(title: string, body: string, opts: PageOptions = {}): string {
   const refresh = opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : '';
   const styles = (opts.styles ?? []).map((href) => `<link rel="stylesheet" href="${esc(href)}">`).join('');
@@ -725,7 +751,7 @@ ${opts.ctx?.update ? updateBanner(opts.ctx.update) : ''}
 <footer>PortalStone v${esc(VERSION)} · Read from your own combat logs · Nothing leaves this machine</footer>
 <div class="tabbar" role="navigation" aria-label="Quick">${tabs}<label for="nav-toggle"${
     moreOn ? ' class="on"' : ''
-  }>${icon('more')}<span>More</span></label></div></body></html>`;
+  }>${icon('more')}<span>More</span></label></div>${SCROLL_HINTS}</body></html>`;
 }
 
 /** Logs whose last read failed. Stored per file, so it outlives the scan that found the failure. */
