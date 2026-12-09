@@ -11,6 +11,7 @@
 - section: Insights
   pages:
     - { title: Dashboards, url: /guide/dashboards.html }
+    - { title: Scorecards, url: /guide/scorecards.html }
     - { title: Tracked, url: /guide/tracked.html }
 - section: Setup
   pages:

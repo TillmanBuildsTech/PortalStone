@@ -59,8 +59,9 @@ function nameOf(card: Scorecard, row: Pick<ResultRow, 'role' | 'tier'> | null): 
 }
 
 export function medal(name: string, pal: Pal, big = false): string {
-  const letter = big ? name.toUpperCase().slice(0, 6) : name.slice(0, 1).toUpperCase();
-  return `<div class="sc-medal${big ? ' big' : ''}" role="img" aria-label="${esc(name)}" style="background:${pal.bg};border-color:${pal.edge};color:${pal.ink}">${esc(letter)}</div>`;
+  const none = name === NO_TIER.name || name === '–';
+  const letter = none ? '–' : big && name.length <= 6 ? name.toUpperCase() : name.slice(0, 1).toUpperCase();
+  return `<div class="sc-medal${big ? ' big' : ''}" role="img" aria-label="${esc(name)}" style="background:${pal.bg};border:2px solid ${pal.edge};color:${pal.ink};border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;${big ? '' : 'width:54px;height:54px;'}">${esc(letter)}</div>`;
 }
 
 export function chip(card: Scorecard, row: ResultRow | null): string {
@@ -73,9 +74,9 @@ export function chip(card: Scorecard, row: ResultRow | null): string {
 /** The last `n` grades as coloured cells, oldest left. */
 export function strip(card: Scorecard, newestFirst: ResultRow[], n: number): string {
   const cells = newestFirst.slice(0, n).reverse();
-  const pad = Array.from({ length: Math.max(0, n - cells.length) }, () => `<span style="background:#1b1914"></span>`);
-  return `<div class="sc-strip" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${pad.join('')}${cells
-    .map((r) => `<span style="background:${palOf(card, r).fill}" title="${esc(`${when(r.tsMs, offsetOf(r))} · ${nameOf(card, r)}`)}"></span>`)
+  const pad = Array.from({ length: Math.max(0, n - cells.length) }, () => `<span style="background:#1b1914;border-radius:3px"></span>`);
+  return `<div class="sc-strip" style="display:grid;gap:4px;height:22px;grid-template-columns:repeat(${n},minmax(0,1fr))">${pad.join('')}${cells
+    .map((r) => `<span style="background:${palOf(card, r).fill};border-radius:3px" title="${esc(`${when(r.tsMs, offsetOf(r))} · ${nameOf(card, r)}`)}"></span>`)
     .join('')}</div>`;
 }
 
@@ -228,10 +229,10 @@ function listCard(ctx: Ctx, card: Scorecard): string {
   if (card.subjects === 'members') {
     const lastKey = all[0]?.occasion;
     const night = all.filter((r) => r.occasion === lastKey);
-    const counts = new Map<string, { n: number; pal: Pal }>();
-    for (const r of night) {
+    const counts = new Map<string, { n: number; pal: Pal; rank: number }>();
+    for (const r of [...night].sort((a, b) => rankIn(card, b) - rankIn(card, a))) {
       const k = nameOf(card, r);
-      counts.set(k, { n: (counts.get(k)?.n ?? 0) + 1, pal: palOf(card, r) });
+      counts.set(k, { n: (counts.get(k)?.n ?? 0) + 1, pal: palOf(card, r), rank: rankIn(card, r) });
     }
     const total = night.length || 1;
     const bar = [...counts.values()].map((c) => `<span style="background:${c.pal.fill};grid-column:span ${Math.max(1, Math.round((c.n / total) * 40))}"></span>`).join('');
@@ -377,20 +378,28 @@ function stepChart(card: Scorecard, oldestFirst: ResultRow[], overlay: string | 
 
 function needsTable(card: Scorecard, last: ResultRow): string {
   const list = tiersFor(card, last.role);
-  const exprs: string[] = [];
-  for (const t of list) for (const e of tierRows(t)) if (!exprs.includes(e)) exprs.push(e);
-  const rows = exprs.map((e) => {
-    const any = last.checks.find((c) => c.expr === e);
+  // One row per thing checked: a metric's checks in every tier share a row; an expression is its own.
+  const keyOf = (e: string): string => parseSimple(e)?.metric ?? e;
+  const keys: string[] = [];
+  for (const t of list) for (const e of tierRows(t)) if (!keys.includes(keyOf(e))) keys.push(keyOf(e));
+  const rows = keys.map((k) => {
+    const simple = metric(k) !== undefined || k.startsWith('inputs.') || k.startsWith('group.');
+    const any = last.checks.find((c) => keyOf(c.expr) === k);
     const cells = list.map((t) => {
-      if (!tierRows(t).includes(e)) return `<td><span class="na">no check</span></td>`;
-      const c = last.checks.find((x) => x.tier === t.position && x.expr === e);
-      const target = checkTarget(e);
-      if (!c) return `<td>${esc(target)}</td>`;
-      if (c.error) return `<td><span class="no" title="${esc(c.error)}">no data</span></td>`;
-      return `<td><span class="${c.pass ? 'ok' : 'no'}">${c.pass ? '✓' : '✗'}</span> ${esc(target === 'expression' ? '' : target)}</td>`;
+      const mine = tierRows(t).filter((e) => keyOf(e) === k);
+      if (mine.length === 0) return `<td><span class="na">no check</span></td>`;
+      return `<td>${mine
+        .map((e) => {
+          const c = last.checks.find((x) => x.tier === t.position && x.expr === e);
+          const target = checkTarget(e);
+          if (!c) return esc(target);
+          if (c.error) return `<span class="no" title="${esc(c.error)}">no data</span>`;
+          return `<span class="${c.pass ? 'ok' : 'no'}">${c.pass ? '✓' : '✗'}</span> ${esc(target === 'expression' ? '' : target)}`;
+        })
+        .join('<br>')}</td>`;
     });
-    const label = parseSimple(e) ? esc(checkLabel(e).replace(/ (at least|at most|equals|between) .*$/, '')) : `<code>${esc(e)}</code>`;
-    return `<tr><td class="l">${label}</td><td class="cur">${any ? shownValue(any.value, e) : '—'}</td>${cells.join('')}</tr>`;
+    const label = simple ? esc(metricHead(k)) : `<code>${esc(k)}</code>`;
+    return `<tr><td class="l">${label}</td><td class="cur">${any ? shownValue(any.value, any.expr) : '—'}</td>${cells.join('')}</tr>`;
   });
   return `<div class="sc-needs">${table(['Check', `Last ${esc(GRAIN_WORDS[card.grain].one)}`, ...list.map((t) => esc(t.name))], rows, { dense: true })}</div>`;
 }
@@ -453,10 +462,10 @@ export function renderScorecard(
     `<a href="${esc(`${base}&range=${range}${k ? `&overlay=${encodeURIComponent(k)}` : ''}`)}"${k === overlay ? ' class="on"' : ''}>${esc(label)}</a>`;
   const tally = new Map<string, number>();
   for (const r of ranged) tally.set(nameOf(card, r), (tally.get(nameOf(card, r)) ?? 0) + 1);
-  const chart = `<div class="sc-panel"><div class="sc-row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Tier over time</h2>
-    <div class="sc-range">${rangeLink('10', 'Last 10')}${rangeLink('30', 'Last 30')}${rangeLink('all', 'All')}<span class="sc-label" style="margin-left:8px">Overlay</span>${overlayLink(null, 'None')}${overlays
+  const chart = `<div class="sc-panel"><h2 style="margin-top:0">Tier over time</h2>
+    <div class="sc-range" style="margin-bottom:10px">${rangeLink('10', 'Last 10')}${rangeLink('30', 'Last 30')}${rangeLink('all', 'All')}<span class="sc-label" style="margin-left:8px">Overlay</span>${overlayLink(null, 'None')}${overlays
       .map((k) => overlayLink(k, metricHead(k)))
-      .join('')}</div></div>
+      .join('')}</div>
     ${stepChart(card, [...ranged].reverse(), overlay) || '<div class="sub">The chart appears after two grades.</div>'}
     <div class="sc-note">${range === 'all' ? 'All' : `Last ${ranged.length}`}: ${[...tally].map(([k, v]) => `${v} ${esc(k.toLowerCase())}`).join(' · ')}</div></div>`;
   const keys = keyMetrics(card);
@@ -519,7 +528,7 @@ export function renderRoster(ctx: Ctx, card: Scorecard, opts: { role?: string | 
   const lastKey = cols[0];
   const lastNight = all.filter((r) => r.occasion === lastKey);
   const tiles = new Map<string, { n: number; pal: Pal }>();
-  for (const r of lastNight) tiles.set(nameOf(card, r), { n: (tiles.get(nameOf(card, r))?.n ?? 0) + 1, pal: palOf(card, r) });
+  for (const r of [...lastNight].sort((a, b) => rankIn(card, b) - rankIn(card, a))) tiles.set(nameOf(card, r), { n: (tiles.get(nameOf(card, r))?.n ?? 0) + 1, pal: palOf(card, r) });
   const head = `<div class="sc-crumb"><a href="/scorecards">Scorecards</a> / ${esc(card.name)}</div>
     <div class="sc-hero"><div class="sc-main"><h1>${esc(card.name)}</h1>
     <div class="sub">Each raid member · ${esc(every(card))}${hasRoles(card) ? ' · each role against its own tiers' : ''}${lastKey ? ` · last ${esc(GRAIN_WORDS[card.grain].one)} ${esc(occasionWhere(colTs.get(lastKey)!))}, ${esc(ago(colTs.get(lastKey)!.tsMs))}` : ''}</div>
@@ -578,7 +587,7 @@ export function renderRoster(ctx: Ctx, card: Scorecard, opts: { role?: string | 
     })
     .join('');
   const matrix = `<div class="sc-panel"><div class="sc-roles">${roleLink(null, 'Everyone')}${roleLink('damage', 'Damage')}${roleLink('healing', 'Healing')}${roleLink('tank', 'Tank')}</div>
-    <div class="sc-matrix"><table><thead><tr><th class="l">Member</th>${colHeads}<th class="l">Trend</th><th>Seen</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+    <div class="sc-matrix scroll" data-end><table><thead><tr><th class="l">Member</th>${colHeads}<th class="l">Trend</th><th>Seen</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
     <div class="sc-note">A dashed cell is partial: in your log for under 70% of the night. A dot means not in your log that night.</div></div>`;
   const note = `<div class="sc-note">Everyone here is who <b>your</b> combat log saw. Players out of range of you are missing or partial, pet damage is not credited to its owner, and other players' numbers need advanced combat logging on. Roles come from what each player cast or did; set one by hand on a player's page under People.</div>`;
   return page(card.name, `${head}${tileHtml}${matrix}${note}`, { active: 'scorecards', ctx, styles: STYLES, refresh: grading ? 3 : undefined });
@@ -692,7 +701,7 @@ export function renderScorecardEdit(ctx: Ctx, s: EditState): string {
   const scopes = SCOPES.map(
     (sc) => `<label class="sc-scope"><input type="radio" name="scope" value="${sc}"${sc === d.scope ? ' checked' : ''} data-sc="scope"><b>${esc(SCOPE_WORDS[sc])}</b><span>${esc(SCOPE_BLURB[sc])}</span></label>`,
   ).join('');
-  const series = listSeries(ctx.store, ctx.installs, { comparable: true });
+  const series = listSeries(ctx.store, ctx.installs, { comparable: true }).filter((x) => x.source !== 'scorecard');
   const inputNames = Object.keys(d.inputs);
   const inputs = Object.entries(d.inputs)
     .map(
@@ -771,4 +780,18 @@ export function renderDeleteConfirm(ctx: Ctx, card: Scorecard): string {
        <button class="sc-btn primary danger">Delete scorecard</button><a class="sc-btn" href="/scorecard?id=${card.id}">Keep it</a></form>`,
     { active: 'scorecards', ctx, styles: STYLES },
   );
+}
+
+/** The dashboard card for a scorecard: medal, status and the recent strip. */
+export function scorecardCardHtml(ctx: Ctx, id: number): string | null {
+  const card = scorecards(ctx.store).find((c) => c.id === id);
+  if (!card) return null;
+  const all = results(ctx.store, card, { limit: 400 });
+  const subject = all[0]?.subject;
+  const rows = subject ? all.filter((r) => r.subject === subject) : [];
+  const last = rows[0] ?? null;
+  return `<a href="/scorecard?id=${card.id}" style="display:flex;flex-direction:column;gap:10px;color:inherit;text-decoration:none">
+    <div style="display:flex;gap:12px;align-items:center">${medal(last ? nameOf(card, last) : '–', palOf(card, last))}
+    <div style="min-width:0"><div style="font-size:13px">${statusLine(card, rows)}</div><div class="sub">${esc(last?.subjectName ?? '')}${last ? ` · ${esc(ago(last.tsMs))}` : ''}</div></div></div>
+    ${rows.length ? strip(card, rows, 12) : ''}</a>`;
 }

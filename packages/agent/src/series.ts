@@ -9,6 +9,9 @@
  *   tracked:<id>        a tracked number (set metrics stay on the Tracked page and are not here)
  *   query:<id>          a saved query; a breakdown's parent is its total
  *   query:<id>/<key>    one key of a breakdown query (usually one character)
+ *   scorecard:<id>/<subject>  a scorecard's tier per graded occasion: the best tier is the
+ *                       number of tiers, the next one less, "no tier" 0. Not offered as a
+ *                       scorecard input (a card cannot grade on its own grades).
  *
  * `character` is the owner key the Tracked page uses (the roster key, or `addon:<name>` for a
  * character only an addon knows), so the same character from two addons lines up. Series of hidden
@@ -18,6 +21,8 @@ import type { InstallInfo } from './discover';
 import type { AddonQueryRow, CharacterRow, Store, TrackedMetricRow, TrackedSampleRow } from './store';
 import { metricOwners, ownerOfName } from './ui/owners';
 import { trackUnit, type TrackUnit } from './ui/dashboardData';
+import { results, scorecard, scorecards, subjects } from './scorecards/db';
+import { tiersFor } from './scorecards/model';
 
 export type SeriesKind = 'number' | 'breakdown' | 'rows' | 'text';
 
@@ -28,7 +33,7 @@ export interface Series {
   name: string;
   /** the SavedVariables file it comes from, e.g. 'BagBrother.lua' */
   addon: string;
-  source: 'tracked' | 'query';
+  source: 'tracked' | 'query' | 'scorecard';
   unit: TrackUnit;
   /** owner key when the series is about one character, else null */
   character: string | null;
@@ -134,6 +139,7 @@ export function listSeries(
     });
   }
   for (const q of store.queries()) out.push(...querySeries(q, roster, hidden, store));
+  out.push(...scorecardSeries(store, hidden));
   return out.filter(
     (s) =>
       (!filter.addon || s.addon.toLowerCase() === filter.addon.toLowerCase()) &&
@@ -142,8 +148,48 @@ export function listSeries(
   );
 }
 
+/** Each scorecard's subjects as series of tier ranks. Hidden characters are left out. */
+function scorecardSeries(store: Store, hidden: Set<string>): Series[] {
+  const out: Series[] = [];
+  for (const card of scorecards(store)) {
+    for (const { subject, name } of subjects(store, card)) {
+      if (hidden.has(subject)) continue;
+      out.push({
+        id: `scorecard:${card.id}/${subject}`,
+        label: `${card.name} · ${name}`,
+        name: card.name,
+        addon: 'Scorecards',
+        source: 'scorecard',
+        unit: 'plain',
+        character: card.subjects === 'members' ? null : subject,
+        characterName: card.subjects === 'members' ? null : name,
+        kind: 'number',
+        comparable: true,
+      });
+    }
+  }
+  return out;
+}
+
+/** A scorecard's tier for one subject over time, oldest first: best tier = number of tiers, none = 0. */
+function scorecardSamples(store: Store, id: number, subject: string, sinceMs: number | null, limit: number): SeriesPoint[] {
+  const card = scorecard(store, id);
+  if (!card) return [];
+  return results(store, card, { subject, sinceMs, limit })
+    .map((r) => {
+      const list = tiersFor(card, r.role);
+      const i = list.findIndex((t) => t.position === r.tier);
+      return { ts_ms: r.tsMs, value: i < 0 ? 0 : list.length - i };
+    })
+    .reverse();
+}
+
 /** Parse a series id. */
-export function parseSeriesId(id: string): { source: 'tracked'; id: number } | { source: 'query'; id: number; key: string | null } | null {
+export function parseSeriesId(
+  id: string,
+): { source: 'tracked'; id: number } | { source: 'query'; id: number; key: string | null } | { source: 'scorecard'; id: number; key: string } | null {
+  const sc = /^scorecard:(\d+)\/(.+)$/s.exec(id);
+  if (sc) return { source: 'scorecard', id: Number(sc[1]), key: sc[2]! };
   const t = /^tracked:(\d+)$/.exec(id);
   if (t) return { source: 'tracked', id: Number(t[1]) };
   const q = /^query:(\d+)(?:\/(.+))?$/s.exec(id);
@@ -155,6 +201,7 @@ export function parseSeriesId(id: string): { source: 'tracked'; id: number } | {
 export function seriesSamples(store: Store, id: string, sinceMs: number | null = null, limit = 2000): SeriesPoint[] {
   const p = parseSeriesId(id);
   if (!p) return [];
+  if (p.source === 'scorecard') return scorecardSamples(store, p.id, p.key, sinceMs, limit);
   if (p.source === 'tracked') {
     return store
       .samples(p.id, limit)
@@ -180,6 +227,11 @@ export function latestBySeries(store: Store, ids: string[]): Map<string, { ts_ms
   for (const id of ids) {
     const p = parseSeriesId(id);
     if (!p) continue;
+    if (p.source === 'scorecard') {
+      const last = scorecardSamples(store, p.id, p.key, null, 1).at(-1);
+      if (last) out.set(id, { ts_ms: last.ts_ms, value: last.value });
+      continue;
+    }
     if (p.source === 'tracked') {
       const s = store.latestSample(p.id);
       if (s) out.set(id, { ts_ms: s.ts_ms, value: s.value });

@@ -82,6 +82,21 @@ export interface MakeLogOptions {
    * noise the parser must ignore — nothing about a bag's attendees is recorded in the log.
    */
   bag?: { guests?: string[]; zone?: string } | null;
+  /**
+   * Other players in your party or raid, each with their own lines (emitted after your damage,
+   * inside the encounter when there is one): the raid-roster scorecard's input.
+   */
+  members?: {
+    guid: string;
+    name: string;
+    raid?: boolean;
+    damage?: number[];
+    heals?: { amount: number; overheal?: number }[];
+    taken?: number[];
+    casts?: { id: number; name: string; count: number }[];
+    interrupts?: number;
+    dies?: boolean;
+  }[];
 }
 
 const PLAYER_GUID = 'Player-4385-0A1B2C3D';
@@ -217,6 +232,26 @@ export function makeLog(opts: MakeLogOptions = {}): string {
     line(
       `SPELL_DAMAGE,${header().join(',')},${BOSS_GUID},"${BOSS_NAME}",${flagsOf(opts, HOSTILE)},0x0,${ab.id},"${ab.name}",0x4,${block(BOSS_GUID).join(',')},${damagePayload(opts, amount, 4, true).join(',')}`,
     );
+  }
+  for (const m of opts.members ?? []) {
+    const flags = m.raid ? '0x514' : '0x512';
+    const who = `${infoGuid ? '0000000000000000,' : ''}${m.guid},"${m.name}",${flags},0x0`;
+    for (const c of m.casts ?? []) {
+      for (let i = 0; i < c.count; i++) line(`SPELL_CAST_SUCCESS,${who},0000000000000000,"nil",0x80000000,0x80000000,${c.id},"${c.name}",0x2,${block(m.guid).join(',')}`);
+    }
+    for (const amount of m.damage ?? []) {
+      line(`SPELL_DAMAGE,${who},${BOSS_GUID},"${BOSS_NAME}",${flagsOf(opts, HOSTILE)},0x0,133,"Fireball",0x4,${block(BOSS_GUID).join(',')},${damagePayload(opts, amount, 4, true).join(',')}`);
+    }
+    for (const h of m.heals ?? []) {
+      line(`SPELL_HEAL,${who},${PG},${PN},${flagsOf(opts, MINE)},0x0,2061,"Flash Heal",0x2,${block(PG).join(',')},${healPayload(opts, h.amount, h.overheal ?? 0).join(',')}`);
+    }
+    for (const amount of m.taken ?? []) {
+      line(`SPELL_DAMAGE,${infoGuid ? '0000000000000000,' : ''}${BOSS_GUID},"${BOSS_NAME}",${flagsOf(opts, HOSTILE)},0x0,${m.guid},"${m.name}",${flags},0x0,2170,"Molten Blast",0x4,${block(m.guid).join(',')},${damagePayload(opts, amount, 4, true).join(',')}`);
+    }
+    for (let i = 0; i < (m.interrupts ?? 0); i++) {
+      line(`SPELL_INTERRUPT,${who},${BOSS_GUID},"${BOSS_NAME}",${flagsOf(opts, HOSTILE)},0x0,6552,"Pummel",0x1,2170,"Molten Blast",0x4`);
+    }
+    if (m.dies) line(`UNIT_DIED,${infoGuid ? '0000000000000000,' : ''}0000000000000000,"nil",0x80000000,0x80000000,${m.guid},"${m.name}",${flags},0x0,0`);
   }
   for (const heal of opts.heals ?? []) {
     const spellId = heal.spellId ?? 2061;

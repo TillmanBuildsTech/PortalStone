@@ -202,6 +202,16 @@ export function results(store: Store, card: Scorecard, opts: { subject?: string 
   return rows.map(toResult);
 }
 
+/** Each subject graded under the current rules, with its newest name, newest first. */
+export function subjects(store: Store, card: Scorecard): { subject: string; name: string; lastMs: number }[] {
+  const rows = store.db
+    .prepare(
+      `SELECT subject, subject_name AS name, MAX(ts_ms) AS lastMs FROM scorecard_result WHERE scorecard_id = ? AND config_hash = ? GROUP BY subject ORDER BY lastMs DESC`,
+    )
+    .all(card.id, card.configHash) as { subject: string; name: string; lastMs: number }[];
+  return rows;
+}
+
 /** The newest grade time, or null when nothing is graded under the current rules. */
 export function latestGradedMs(store: Store, card: Scorecard): number | null {
   const r = store.db.prepare('SELECT MAX(ts_ms) AS ts FROM scorecard_result WHERE scorecard_id = ? AND config_hash = ?').get(card.id, card.configHash) as {

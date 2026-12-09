@@ -15,6 +15,7 @@ import { emptyState, metas, page, section, table } from '../shell';
 import { ago, esc, num, pct, plural, when } from '../format';
 import type { DashboardCardRow } from '../../store';
 import { listSeries } from '../../series';
+import { scorecardCardHtml } from './scorecards';
 import {
   DEFAULT_SIZE,
   GROUPS,
@@ -541,6 +542,8 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
       metric.shape === 'time' ? 'a metric measured over time' : metric.shape === 'split' ? 'a metric split into categories' : `a ${metric.shape} result`
     } — showing ${esc(VIEWS.find((v) => v.id === effective)?.label ?? effective)} instead.</div>` : ''}
       ${cardBody(data, effective, w, h)}`;
+    // A scorecard as a stat shows its medal and recent tiers, not a rank number.
+    if (metric.group === 'scorecards' && effective === 'stat') body = scorecardCardHtml(ctx, Number(card.metric.slice('scorecard:'.length))) ?? body;
   }
 
   return `<section class="dash-card size-${tier}${w >= 9 ? ' wide' : ''}" data-w="${w}" data-h="${h}" data-view="${esc(

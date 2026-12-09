@@ -31,7 +31,7 @@ const tier = (position: number, name: string, color: string, checks: string[], r
 
 /** A gold series to offer "Weekly gold" with: a copper-unit number, preferring one character's. */
 export function goldSeries(store: Store, installs: InstallInfo[]): Series | null {
-  const all = listSeries(store, installs, { comparable: true }).filter((s) => s.unit === 'copper' || /\bgold\b|money/i.test(s.name));
+  const all = listSeries(store, installs, { comparable: true }).filter((s) => s.source !== 'scorecard' && (s.unit === 'copper' || /\bgold\b|money/i.test(s.name)));
   return all.find((s) => s.character) ?? all[0] ?? null;
 }
 

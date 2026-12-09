@@ -53,6 +53,8 @@ import { collectValues, entityOptions, pinEntity } from '../../core/src/savedvar
 import { isTable } from '../../core/src/savedvars/lua';
 import type { Channel, UpdateState } from './update';
 import { handleScorecards } from './scorecards/routes';
+import { scorecards, setMemberRole } from './scorecards/db';
+import { gradeCard } from './scorecards/evaluate';
 
 /**
  * The update subsystem, as the server sees it. main.ts owns the cached state and the install
@@ -1305,6 +1307,23 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
         case '/people':
           body = renderPeople(ctx);
           break;
+        case '/people/role': {
+          if (req.method !== 'POST') {
+            redirect('/people');
+            return;
+          }
+          const form = await readForm(req);
+          const guid = (form.get('guid') ?? '').slice(0, 128);
+          const role = form.get('role');
+          if (guid) {
+            setMemberRole(store, guid, role === 'damage' || role === 'healing' || role === 'tank' ? role : null);
+            // Roles decide which tiers apply: grade every raid roster again.
+            for (const card of scorecards(store).filter((c) => c.subjects === 'members'))
+              void gradeCard(store, installs, card, queryPool(), { full: true }).catch(() => undefined);
+          }
+          redirect(`/person?guid=${encodeURIComponent(guid)}`);
+          return;
+        }
         case '/person': {
           const guid = (url.searchParams.get('guid') ?? '').slice(0, 128);
           const html = guid ? renderPerson(ctx, guid) : null;

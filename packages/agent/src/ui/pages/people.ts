@@ -11,6 +11,7 @@
  */
 import { cards, emptyState, metas, page, section, table, withCharacter } from '../shell';
 import { ago, dur, esc, num, when } from '../format';
+import { memberRoles, scorecards } from '../../scorecards/db';
 import type { Ctx } from '../context';
 import type { CompanionRow, CompanionPresenceRow, CompanionSessionRow } from '../../store';
 
@@ -160,7 +161,8 @@ export function renderPerson(ctx: Ctx, guid: string): string | null {
         { empty: 'No shared sessions recorded.' },
       ),
       'newest first · one row per evening you were grouped',
-    )}`;
+    )}
+    ${roleForm(ctx, guid)}`;
   return page(comp.name, body, { active: 'people', ctx });
 }
 
@@ -173,4 +175,27 @@ function personSessionRow(s: CompanionSessionRow, tz: number): string {
     <td class="l">${contextPill(s.in_party, s.in_raid)}</td>
     <td>${num(s.events)}</td>
   </tr>`;
+}
+
+/**
+ * The role raid scorecards grade this player in. Left alone it is worked out from what they cast
+ * and did; set here, it wins every time.
+ */
+function roleForm(ctx: Ctx, guid: string): string {
+  const set = memberRoles(ctx.store).get(guid) ?? null;
+  const roster = scorecards(ctx.store).filter((c) => c.subjects === 'members');
+  const opt = (v: string, label: string): string => `<option value="${v}"${(set ?? '') === v ? ' selected' : ''}>${esc(label)}</option>`;
+  return section(
+    'raid role',
+    `<form method="post" action="/people/role" class="row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="hidden" name="guid" value="${esc(guid)}">
+      <select name="role" aria-label="Raid role">${opt('', 'Work it out from what they cast')}${opt('damage', 'Damage')}${opt('healing', 'Healing')}${opt('tank', 'Tank')}</select>
+      <button type="submit" class="btn">Save role</button></form>
+      <div class="sub" style="margin-top:6px">${
+        roster.length
+          ? `Raid roster scorecards (${roster.map((c) => `<a href="/scorecard?id=${c.id}&subject=${encodeURIComponent(guid)}">${esc(c.name)}</a>`).join(', ')}) grade each role against its own tiers. Saving re-grades them.`
+          : 'Used by raid roster scorecards, which grade each role against its own tiers.'
+      }</div>`,
+    set ? 'set by you' : 'worked out from play',
+  );
 }
