@@ -14,7 +14,8 @@ import type { Store } from './store';
 export interface ScanEntry {
   path: string;
   flavor: string;
-  action: 'skipped' | 'ingested' | 'error';
+  /** 'idle' is a log with no combat in it yet: normal play, not a failure */
+  action: 'skipped' | 'ingested' | 'idle' | 'error';
   sessions?: number;
   ms?: number;
   error?: string;
@@ -33,7 +34,9 @@ export async function scan(
         // --rebuild ignores stored progress: re-derive everything from the raw logs, which is what
         // you want after a parser change that an unchanged file would otherwise never pick up.
         const state = opts.force ? undefined : store.logState(file.path);
-        if (state && state.bytes === file.bytes && state.mtime_ms === file.mtimeMs) {
+        // Older versions stored "no combat" as an error; read those once more to clear it.
+        const staleIdle = state?.last_error?.startsWith('no_damage_events:') ?? false;
+        if (state && !staleIdle && state.bytes === file.bytes && state.mtime_ms === file.mtimeMs) {
           entries.push({ path: file.path, flavor: flavor.name, action: 'skipped' });
           continue;
         }
@@ -76,6 +79,8 @@ export async function scan(
         const elapsed = Date.now() - started;
 
         if (!res.ok) {
+          // Crafting or sitting in town writes a log with no hits to calibrate on. Nothing is wrong.
+          const idle = res.reason === 'no_damage_events';
           // Keep whatever was stored before and retry only when the file changes.
           store.saveLogProgress({
             path: file.path,
@@ -91,11 +96,16 @@ export async function scan(
             advanced: null,
             characterGuid: null,
             characterName: null,
-            lastError: `${res.reason}: ${res.detail}`,
+            lastError: idle ? null : `${res.reason}: ${res.detail}`,
             scannedMs: Date.now(),
           });
-          log(`  ! ${file.path}: ${res.reason} (${res.detail})`);
-          entries.push({ path: file.path, flavor: flavor.name, action: 'error', error: res.reason, ms: elapsed });
+          if (idle) {
+            log(`  - ${file.path}: no combat yet`);
+            entries.push({ path: file.path, flavor: flavor.name, action: 'idle', ms: elapsed });
+          } else {
+            log(`  ! ${file.path}: ${res.reason} (${res.detail})`);
+            entries.push({ path: file.path, flavor: flavor.name, action: 'error', error: res.reason, ms: elapsed });
+          }
           continue;
         }
 

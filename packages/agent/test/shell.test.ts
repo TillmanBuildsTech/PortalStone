@@ -40,17 +40,17 @@ describe('header scan chip', () => {
     const bad = 'C:\\WoW\\_classic_\\Logs\\WoWCombatLog-b.txt';
     const ctx = ctxWith([
       { path: 'C:/WoW/Logs/WoWCombatLog-a.txt', error: null },
-      { path: bad, error: 'no_damage_events: nothing to calibrate on' },
+      { path: bad, error: 'layout_unknown: nothing fitted' },
     ]);
     const html = scanStatus(ctx);
     expect(html).toContain(`href="/diagnostics#${logAnchor(bad)}"`);
-    expect(html).toContain('WoWCombatLog-b.txt: no_damage_events');
+    expect(html).toContain('WoWCombatLog-b.txt: layout_unknown');
     expect(html).toMatch(/1 <span class="long">log <\/span>error</);
     // ...and that anchor exists there, beside the full error
     const diag = renderDiagnostics(ctx);
     expect(diag).toContain(`id="${logAnchor(bad)}"`);
     expect(diag).toContain('id="log-errors"');
-    expect(diag).toContain('nothing to calibrate on');
+    expect(diag).toContain('nothing fitted');
   });
 
   it('links to the list of failures when more than one log fails', () => {

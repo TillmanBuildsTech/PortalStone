@@ -19,8 +19,8 @@ badge (*no errors* is what you want), where your history is stored, and the Port
 versions.
 
 **Log errors** lists any combat log that could not be read, with the reason and its full path.
-PortalStone retries a file whenever it changes. A tiny log with `no_damage_events`, such as one from
-logging in and straight back out, is harmless.
+PortalStone retries a file whenever it changes. A log with no combat in it, such as an evening spent
+crafting in town, is not an error.
 
 **The tiles:**
 
@@ -41,6 +41,7 @@ only. The same checkbox is on the update banner.
 > place of the checkbox.
 
 **Combat logs** lists each log file: its size, how far it has been read, the log layout PortalStone
-matched and how sure it is, the game build, unknown lines and its state (*ok* or the error).
+matched and how sure it is, the game build, unknown lines and its state (*ok*, *no combat yet* or the
+error).
 
 [← Connect a phone](connect-a-phone.md) · [Troubleshooting →](troubleshooting.md)

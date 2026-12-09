@@ -145,9 +145,16 @@ describe('ingest — a long non-combat opening', () => {
     expect(totalDamage(res)).toBe(5000);
   });
 
-  it('still gives up at the safety cap, naming the shortfall', async () => {
+  it('does not count the quiet stretch against the safety cap', async () => {
     const path = file('buffs-then-combat-capped.txt', makeLog(preamble));
     const res = await ingest({ path, maxCalibrationLines: 5000 });
+    expect(res.ok).toBe(true);
+    expect(totalDamage(res)).toBe(5000);
+  });
+
+  it('still gives up at the safety cap after the first hit, naming the shortfall', async () => {
+    const path = file('sparse-combat.txt', makeLog(preamble));
+    const res = await ingest({ path, maxCalibrationLines: 2 });
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.reason).toBe('layout_unknown');
