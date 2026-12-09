@@ -431,7 +431,7 @@ function trackedChangeRow(c: SessionChange, offsetMin: number): string {
       : '';
 
   return `<tr>
-    <td class="l"><a href="/tracked">${esc(c.metric.label)}</a>${sumHint}</td>
+    <td class="l"><a href="/tracked?id=${c.metric.id}">${esc(c.metric.label)}</a>${sumHint}</td>
     <td>${c.before ? (c.metric.kind === 'set' ? `${num(c.before.value)}` : quantity(c.before.value, c.metric.unit)) : '—'}</td>
     <td>${c.after ? (c.metric.kind === 'set' ? `${num(c.after.value)}` : quantity(c.after.value, c.metric.unit)) : '—'}</td>
     <td>${changeCell}</td>
