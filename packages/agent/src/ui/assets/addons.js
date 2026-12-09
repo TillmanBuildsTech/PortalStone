@@ -163,4 +163,6 @@
   });
 
   paint();
+  // A saved query, or a path sent here from the Data tab, runs as soon as the page opens.
+  if (area.value.trim() && out && !out.querySelector('pre.json, .notice')) run();
 })();

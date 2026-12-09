@@ -20,7 +20,14 @@ Draws the QR code on the **Connect a phone** page. Bundled into `portalstone.mjs
 Copyright (c) 2009 Kazuhiko Arase. The word "QR Code" is a registered trademark of DENSO WAVE
 INCORPORATED.
 
-### MIT License text (applies to both packages above)
+### JSONata (MIT)
+
+The query language behind **Addons → Query**. Bundled into `query-worker.mjs`.
+<https://github.com/jsonata-js/jsonata>
+
+© Copyright IBM Corp. 2016, 2018.
+
+### MIT License text (applies to all three packages above)
 
     Permission is hereby granted, free of charge, to any person obtaining a copy of this software
     and associated documentation files (the "Software"), to deal in the Software without

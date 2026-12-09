@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "gridstack": "^14.1.0",
+    "jsonata": "^2.3.2",
     "qrcode-generator": "^2.0.4"
   }
 }

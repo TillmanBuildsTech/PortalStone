@@ -16,7 +16,8 @@
  *
  * No HTML lives here: pages render, this computes.
  */
-import type { SessionRow, Store, TrackedMetricRow, ZoneAggregateRow } from '../store';
+import type { AddonQueryRow, SessionRow, Store, TrackedMetricRow, ZoneAggregateRow } from '../store';
+import { keyOwner, parseResult } from '../series';
 import type { InstallInfo } from '../discover';
 import { isCharacter } from '../characters';
 import { readSensor, SENSOR_FILE } from '../sensor';
@@ -57,8 +58,12 @@ export function metricScope(
   return { character, name, guid, sensorGuids, hiddenMetrics: store ? hiddenMetricIds(store, installs) : undefined };
 }
 
-export type MetricShape = 'time' | 'split';
-export type CardView = 'stat' | 'bar' | 'pie' | 'line' | 'table';
+/**
+ * `text` (a query that answers in words) and `rows` (a query that returns a table) only come from
+ * saved queries: text shows as one line, rows only as a table.
+ */
+export type MetricShape = 'time' | 'split' | 'text' | 'rows';
+export type CardView = 'stat' | 'bar' | 'pie' | 'line' | 'table' | 'text';
 export type CardSpan = 1 | 2;
 export type Unit = 'damage' | 'healing' | 'count' | 'seconds' | 'copper' | 'percent' | 'plain';
 
@@ -83,7 +88,7 @@ export interface CardPoint {
 export interface MetricDef {
   id: string;
   label: string;
-  group: 'combat' | 'places' | 'bags' | 'tracked';
+  group: 'combat' | 'places' | 'bags' | 'tracked' | 'queries';
   shape: MetricShape;
   unit: Unit;
   /** what a stat card leads with: the last reading, or the sum of the categories */
@@ -94,6 +99,16 @@ export interface MetricDef {
    * sessions up has to honour it or a card silently mixes an alt's numbers with a main's.
    */
   points(store: Store, sinceMs: number | null, scope?: MetricScope | null): CardPoint[];
+  /** text metrics: the newest answer in the window */
+  text?(store: Store, sinceMs: number | null): { value: string; ts: number } | null;
+  /** rows metrics: the newest table in the window */
+  rows?(store: Store, sinceMs: number | null): QueryRows | null;
+}
+
+export interface QueryRows {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  ts: number;
 }
 
 export const GROUPS: { id: MetricDef['group']; label: string }[] = [
@@ -101,6 +116,7 @@ export const GROUPS: { id: MetricDef['group']; label: string }[] = [
   { id: 'places', label: 'places — per zone' },
   { id: 'bags', label: 'bags — drop counts' },
   { id: 'tracked', label: 'tracked values — from addons' },
+  { id: 'queries', label: 'queries — your own logic' },
 ];
 
 export const VIEWS: { id: CardView; label: string; hint: string }[] = [
@@ -109,6 +125,7 @@ export const VIEWS: { id: CardView; label: string; hint: string }[] = [
   { id: 'pie', label: 'pie chart', hint: 'share of the whole' },
   { id: 'line', label: 'line chart', hint: 'over time' },
   { id: 'table', label: 'table', hint: 'the exact rows' },
+  { id: 'text', label: 'text', hint: 'one answer in words' },
 ];
 
 /** The size a card starts at, in gridstack's 12-column grid. Resizing is a drag away. */
@@ -118,6 +135,7 @@ export const DEFAULT_SIZE: Record<CardView, { w: number; h: number }> = {
   pie: { w: 6, h: 3 },
   line: { w: 12, h: 3 },
   table: { w: 6, h: 4 },
+  text: { w: 4, h: 2 },
 };
 
 export type CardTier = 'xs' | 'sm' | 'md' | 'lg';
@@ -174,6 +192,8 @@ export function isCardView(s: string): s is CardView {
 
 /** The views that mean something for a shape. `bar` and `table` mean something for both. */
 export function viewsFor(shape: MetricShape): CardView[] {
+  if (shape === 'text') return ['text'];
+  if (shape === 'rows') return ['table'];
   return shape === 'time' ? ['stat', 'line', 'bar', 'table'] : ['stat', 'bar', 'pie', 'table'];
 }
 
@@ -182,7 +202,14 @@ export function viewFits(shape: MetricShape, view: CardView): boolean {
 }
 
 export function defaultView(shape: MetricShape): CardView {
+  if (shape === 'text') return 'text';
+  if (shape === 'rows') return 'table';
   return shape === 'time' ? 'line' : 'bar';
+}
+
+/** How a shape reads in a picker. */
+export function shapeLabel(shape: MetricShape): string {
+  return shape === 'time' ? 'over time' : shape === 'split' ? 'by category' : shape === 'text' ? 'text' : 'rows';
 }
 
 /** Readable unit formatting: copper is money, seconds are durations, everything else is a count. */
@@ -481,8 +508,112 @@ function trackedPoints(
     }));
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Saved queries. Each becomes one metric whose shape follows what the query returns.
+ * ------------------------------------------------------------------------------------------- */
+
+/** Rows with exactly one text column and one number column read as labelled points. */
+export function labelledPair(rows: Record<string, unknown>[]): { label: string; value: string } | null {
+  const first = rows[0];
+  if (!first) return null;
+  const cols = Object.keys(first).filter((k) => k !== 'account');
+  const text = cols.filter((k) => rows.every((r) => typeof r[k] === 'string'));
+  const nums = cols.filter((k) => rows.every((r) => typeof r[k] === 'number'));
+  return text.length === 1 && nums.length === 1 && cols.length === 2 ? { label: text[0]!, value: nums[0]! } : null;
+}
+
+/** The shape a query of this kind (and, for rows, this result) takes on a card. */
+export function queryShape(kind: AddonQueryRow['kind'], latest: unknown): MetricShape {
+  if (kind === 'number') return 'time';
+  if (kind === 'breakdown') return 'split';
+  if (kind === 'text') return 'text';
+  return Array.isArray(latest) && labelledPair(latest as Record<string, unknown>[]) ? 'split' : 'rows';
+}
+
+export function columnsOf(rows: Record<string, unknown>[]): string[] {
+  const cols = new Set<string>();
+  for (const r of rows.slice(0, 200)) for (const k of Object.keys(r)) cols.add(k);
+  return [...cols];
+}
+
+/**
+ * Points of a split from one result. A breakdown is one point per key; when a character is chosen
+ * only that character's key stays. Hidden characters' keys are always left out.
+ */
+export function splitPoints(store: Store, kind: AddonQueryRow['kind'], result: unknown, unit: Unit, scope?: MetricScope | null): CardPoint[] {
+  if (kind === 'breakdown' && result && typeof result === 'object' && !Array.isArray(result)) {
+    const roster = store.characters({ includeHidden: true });
+    const hidden = store.hiddenKeys();
+    return Object.entries(result as Record<string, unknown>)
+      .filter(([k, v]) => typeof v === 'number' && !keyOwner(roster, hidden, k).hidden)
+      .filter(([k]) => !scope?.character || isCharacter({ name: scope.name, guid: scope.guid }, { name: k, guid: null }))
+      .map(([k, v]) => ({ label: k, value: v as number, title: `${k}: ${formatUnit(v as number, unit)}` }));
+  }
+  if (kind === 'rows' && Array.isArray(result)) {
+    const pair = labelledPair(result as Record<string, unknown>[]);
+    if (!pair) return [];
+    return (result as Record<string, unknown>[]).map((r) => ({
+      label: String(r[pair.label]),
+      value: r[pair.value] as number,
+      title: `${String(r[pair.label])}: ${formatUnit(r[pair.value] as number, unit)}`,
+    }));
+  }
+  return [];
+}
+
+/** The newest sample in the window, parsed. */
+function latestResult(store: Store, q: AddonQueryRow, sinceMs: number | null): { result: unknown; ts: number } | null {
+  const s = store.querySamples(q.id, sinceMs, 1)[0];
+  return s ? { result: parseResult(s.result), ts: s.ts_ms } : null;
+}
+
+export function queryMetric(store: Store, q: AddonQueryRow): MetricDef {
+  const unit: Unit = trackUnit(q.unit);
+  const latest = q.kind === 'rows' ? store.latestQuerySample(q.id) : undefined;
+  const shape = queryShape(q.kind, latest ? parseResult(latest.result) : null);
+  const def: MetricDef = {
+    id: `query:${q.id}`,
+    label: q.name,
+    group: 'queries',
+    shape,
+    unit,
+    stat: shape === 'split' ? 'total' : 'latest',
+    description: `Your query on ${q.source_file}, run at every SavedVariables flush.`,
+    points: (s, since, scope) => {
+      if (shape === 'time') {
+        // An unscoped sum is everyone's: a chosen character sees nothing, as with tracked sums.
+        if (scope?.character) return [];
+        return s
+          .querySamples(q.id, since, 2000)
+          .filter((x) => x.value !== null)
+          .map((x) => ({ label: dateLabel(x.ts_ms), value: x.value!, ts: x.ts_ms, title: `${when(x.ts_ms)} · ${formatUnit(x.value!, unit)}` }));
+      }
+      if (shape === 'split') {
+        const r = latestResult(s, q, since);
+        return r ? splitPoints(s, q.kind, r.result, unit, scope) : [];
+      }
+      return [];
+    },
+  };
+  if (shape === 'text') {
+    def.text = (s, since) => {
+      const r = latestResult(s, q, since);
+      return r && typeof r.result === 'string' ? { value: r.result, ts: r.ts } : null;
+    };
+  }
+  if (shape === 'rows') {
+    def.rows = (s, since) => {
+      const r = latestResult(s, q, since);
+      if (!r || !Array.isArray(r.result)) return null;
+      const rows = r.result as Record<string, unknown>[];
+      return { columns: columnsOf(rows), rows, ts: r.ts };
+    };
+  }
+  return def;
+}
+
 export function metricCatalog(store: Store): MetricDef[] {
-  return [...COMBAT, ...PLACES, ...BAGS, ...trackedMetrics(store)];
+  return [...COMBAT, ...PLACES, ...BAGS, ...trackedMetrics(store), ...store.queries().map((q) => queryMetric(store, q))];
 }
 
 export function findMetric(store: Store, id: string): MetricDef | undefined {
@@ -499,6 +630,10 @@ export interface CardData {
   /** time metrics: the last reading, and the one before it */
   latest: number | null;
   previous: number | null;
+  /** text metrics */
+  text?: { value: string; ts: number } | null;
+  /** rows metrics */
+  rows?: QueryRows | null;
 }
 
 export function cardData(
@@ -509,6 +644,18 @@ export function cardData(
   scope: MetricScope | null = null,
 ): CardData {
   const since = rangeStart(rangeMinutes, now);
+  if (metric.shape === 'text' || metric.shape === 'rows') {
+    return {
+      metric,
+      rangeMinutes,
+      points: [],
+      total: 0,
+      latest: null,
+      previous: null,
+      text: metric.text?.(store, since) ?? null,
+      rows: metric.rows?.(store, since) ?? null,
+    };
+  }
   const points = metric.points(store, since, scope).filter((p) => Number.isFinite(p.value));
   const total = points.reduce((sum, p) => sum + p.value, 0);
 
