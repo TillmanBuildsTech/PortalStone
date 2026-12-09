@@ -7,7 +7,7 @@
  * `query-worker.mjs` beside the bundle in a release build.
  */
 import { Worker } from 'node:worker_threads';
-import type { EvalRequest, EvalResponse } from './engine';
+import type { DocsRequest, DocsResponse, EvalRequest, EvalResponse, QueryError } from './engine';
 
 export const INTERACTIVE_MS = 1500;
 export const BACKGROUND_MS = 4000;
@@ -22,9 +22,11 @@ function workerUrl(): { url: URL; execArgv: string[] } {
 }
 
 interface Job {
-  req: EvalRequest;
+  req: EvalRequest | DocsRequest;
   timeoutMs: number;
-  resolve: (res: EvalResponse) => void;
+  /** background work (scorecard grading) waits behind anything a person is waiting on */
+  background: boolean;
+  resolve: (res: EvalResponse | DocsResponse) => void;
 }
 
 export class QueryPool {
@@ -37,9 +39,31 @@ export class QueryPool {
 
   run(req: EvalRequest, opts: { timeoutMs?: number } = {}): Promise<EvalResponse> {
     return new Promise((resolve) => {
-      this.queue.push({ req, timeoutMs: opts.timeoutMs ?? INTERACTIVE_MS, resolve });
-      this.pump();
+      this.enqueue({ req, timeoutMs: opts.timeoutMs ?? INTERACTIVE_MS, background: (opts.timeoutMs ?? 0) > INTERACTIVE_MS, resolve: resolve as Job['resolve'] });
     });
+  }
+
+  /** Checks over documents (scorecards). Background batches queue behind interactive work. */
+  runDocs(req: Omit<DocsRequest, 'kind'>, opts: { timeoutMs?: number; background?: boolean } = {}): Promise<DocsResponse> {
+    return new Promise((resolve) => {
+      this.enqueue({
+        req: { ...req, kind: 'docs' },
+        timeoutMs: opts.timeoutMs ?? (opts.background ? BACKGROUND_MS : INTERACTIVE_MS),
+        background: opts.background ?? false,
+        resolve: resolve as Job['resolve'],
+      });
+    });
+  }
+
+  private enqueue(job: Job): void {
+    if (job.background) this.queue.push(job);
+    else {
+      // Ahead of every waiting background job, behind other interactive ones.
+      const i = this.queue.findIndex((j) => j.background);
+      if (i < 0) this.queue.push(job);
+      else this.queue.splice(i, 0, job);
+    }
+    this.pump();
   }
 
   close(): Promise<void> {
@@ -64,7 +88,7 @@ export class QueryPool {
     const id = this.nextId++;
     let settled = false;
 
-    const finish = (res: EvalResponse, replace: boolean): void => {
+    const finish = (res: { ok: false; error: QueryError; elapsedMs: number } | EvalResponse | DocsResponse, replace: boolean): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -80,7 +104,7 @@ export class QueryPool {
       job.resolve(res);
       this.pump();
     };
-    const onMessage = (msg: { id: number; res: EvalResponse }): void => {
+    const onMessage = (msg: { id: number; res: EvalResponse | DocsResponse }): void => {
       if (msg.id === id) finish(msg.res, false);
     };
     const onError = (err: Error): void => {

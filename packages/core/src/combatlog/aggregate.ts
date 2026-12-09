@@ -85,6 +85,39 @@ export interface CompanionStat {
   lastMs: number;
 }
 
+/**
+ * One grouped player's own numbers in a run or a boss fight, as far as YOUR log saw them.
+ *
+ * This is what a raid leader's scorecard grades. It is bounded by the log's range: a member far
+ * away writes less into your log than they did, and a pet's damage is not theirs here (the log does
+ * not tie a pet to its owner without a summon line), so these read as a floor, not the truth.
+ */
+export interface MemberStat {
+  guid: string;
+  name: string;
+  damageDone: number;
+  healingDone: number;
+  overheal: number;
+  damageTaken: number;
+  deaths: number;
+  interrupts: number;
+  /** seconds in which they did anything, counted in 5 s steps */
+  activeS: number;
+  /** names of the spells they cast, for the role guess; capped so a long run cannot grow without bound */
+  abilities: string[];
+}
+
+/** How many distinct spell names a member keeps: plenty to find a talent marker. */
+const MEMBER_ABILITY_CAP = 200;
+/** Activity is counted in steps of this many milliseconds. */
+const MEMBER_STEP_MS = 5000;
+
+interface MemberAcc extends Omit<MemberStat, 'abilities' | 'activeS'> {
+  abilities: Set<string>;
+  steps: number;
+  lastStep: number;
+}
+
 /** Fold one ability line into another (used when two segments of the same visit are merged). */
 function mergeAbility(target: Map<number, AbilityStat>, key: number, v: AbilityStat): void {
   const cur = target.get(key);
@@ -152,6 +185,24 @@ export class Bag {
   readonly deathVictims = new Set<string>();
   /** everyone you were grouped with while this bag was open, keyed by guid */
   readonly companions = new Map<string, CompanionStat>();
+  /** grouped players' own numbers (runs and boss fights only), keyed by guid */
+  readonly members = new Map<string, MemberAcc>();
+
+  /** The running numbers of one grouped player, created on first sight; marks them active at `ms`. */
+  member(guid: string, name: string, ms: number): MemberAcc {
+    let m = this.members.get(guid);
+    if (!m) {
+      m = { guid, name: name || '', damageDone: 0, healingDone: 0, overheal: 0, damageTaken: 0, deaths: 0, interrupts: 0, abilities: new Set(), steps: 0, lastStep: -1 };
+      this.members.set(guid, m);
+    }
+    if (name && !m.name) m.name = name;
+    const step = Math.floor(ms / MEMBER_STEP_MS);
+    if (ms && step !== m.lastStep) {
+      m.steps++;
+      m.lastStep = step;
+    }
+    return m;
+  }
 
   private touch(ms: number): void {
     if (!this.firstMs || ms < this.firstMs) this.firstMs = ms;
@@ -218,6 +269,22 @@ export class Bag {
       // noteCompanion counted one event and one time point; add the rest of the folded total.
       cur.events += c.events - 1;
       if (c.lastMs > cur.lastMs) cur.lastMs = c.lastMs;
+    }
+    for (const m of other.members.values()) {
+      const cur = this.members.get(m.guid);
+      if (!cur) {
+        this.members.set(m.guid, { ...m, abilities: new Set(m.abilities) });
+        continue;
+      }
+      if (m.name && !cur.name) cur.name = m.name;
+      cur.damageDone += m.damageDone;
+      cur.healingDone += m.healingDone;
+      cur.overheal += m.overheal;
+      cur.damageTaken += m.damageTaken;
+      cur.deaths += m.deaths;
+      cur.interrupts += m.interrupts;
+      cur.steps += m.steps;
+      for (const a of m.abilities) if (cur.abilities.size < MEMBER_ABILITY_CAP) cur.abilities.add(a);
     }
   }
 
@@ -359,6 +426,20 @@ export class Bag {
       companions: [...this.companions.values()]
         .map((c) => ({ ...c }))
         .sort((a, b) => b.events - a.events || b.lastMs - a.lastMs),
+      members: [...this.members.values()]
+        .map((m) => ({
+          guid: m.guid,
+          name: m.name,
+          damageDone: m.damageDone,
+          healingDone: m.healingDone,
+          overheal: m.overheal,
+          damageTaken: m.damageTaken,
+          deaths: m.deaths,
+          interrupts: m.interrupts,
+          activeS: (m.steps * MEMBER_STEP_MS) / 1000,
+          abilities: [...m.abilities],
+        }))
+        .sort((a, b) => b.damageDone - a.damageDone || b.healingDone - a.healingDone),
     };
   }
 }
@@ -408,6 +489,8 @@ export interface BagSnapshot {
   yourDeaths: YourDeath[];
   /** everyone you were grouped with in this window, most-active first */
   companions: CompanionStat[];
+  /** grouped players' own numbers (filled for runs and boss fights), largest damage first */
+  members?: MemberStat[];
 }
 
 export interface EncounterResult {
@@ -763,9 +846,35 @@ export class Aggregator {
     }
   }
 
+  /** A grouped player (not you, not a pet): whose own numbers the raid roster grades. */
+  private isMember(guid: string, flags: number): boolean {
+    if ((flags & GROUP_AFFILIATION) === 0 || (flags & FLAG.PLAYER) === 0) return false;
+    if (!guid.startsWith('Player-')) return false;
+    return guid !== this.selfGuid && !this.selfGuids.has(guid);
+  }
+
+  /** The bags a member's numbers go into: the current run and the open boss fight, never the session. */
+  private memberBags(s: SessionResult): Bag[] {
+    const out: Bag[] = [];
+    const seg = s.zones[s.zones.length - 1];
+    if (seg) out.push(seg.bag);
+    if (this.enc) out.push(this.enc.bag);
+    return out;
+  }
+
   private applyDamage(ev: DamageEvent, ms: number): void {
     const s = this.ensureSession(ms, this.lastByte);
     const bags = this.sinkBags(s);
+    if (ev.amount > 0) {
+      const srcMember = this.isMember(ev.srcGuid, ev.srcFlags);
+      const dstMember = this.isMember(ev.dstGuid, ev.dstFlags);
+      if (srcMember || dstMember) {
+        for (const bag of this.memberBags(s)) {
+          if (srcMember) bag.member(ev.srcGuid, ev.srcName, ms).damageDone += ev.amount;
+          if (dstMember) bag.member(ev.dstGuid, ev.dstName, ms).damageTaken += ev.amount;
+        }
+      }
+    }
     const mineSrc = this.isMine(ev.srcFlags, ev.srcGuid);
     if (mineSrc && ev.amount > 0) {
       for (const bag of bags) {
@@ -943,6 +1052,13 @@ export class Aggregator {
         return;
       }
       case 'heal': {
+        if (this.isMember(ev.srcGuid, ev.srcFlags) && ev.amount + ev.overheal > 0) {
+          for (const bag of this.memberBags(s)) {
+            const m = bag.member(ev.srcGuid, '', ms);
+            m.healingDone += ev.amount;
+            m.overheal += ev.overheal;
+          }
+        }
         if (this.isMine(ev.srcFlags, ev.srcGuid) && ev.amount + ev.overheal > 0) {
           for (const bag of bags) {
             bag.addHeal(ev.spellId, ev.spellName, ev.amount, ev.overheal);
@@ -961,6 +1077,12 @@ export class Aggregator {
         return;
       }
       case 'cast': {
+        if (this.isMember(ev.srcGuid, ev.srcFlags)) {
+          for (const bag of this.memberBags(s)) {
+            const m = bag.member(ev.srcGuid, ev.srcName, ms);
+            if (m.abilities.size < MEMBER_ABILITY_CAP && ev.spellName) m.abilities.add(ev.spellName);
+          }
+        }
         if (this.isMine(ev.srcFlags, ev.srcGuid)) {
           for (const bag of bags) {
             bag.casts++;
@@ -983,6 +1105,9 @@ export class Aggregator {
         return;
       }
       case 'interrupt': {
+        if (this.isMember(ev.srcGuid, ev.srcFlags)) {
+          for (const bag of this.memberBags(s)) bag.member(ev.srcGuid, '', ms).interrupts++;
+        }
         if (this.isMine(ev.srcFlags, '')) {
           for (const bag of bags) {
             bag.interrupts++;
@@ -1005,6 +1130,9 @@ export class Aggregator {
         return;
       }
       case 'died': {
+        if (this.isMember(ev.guid, ev.flags)) {
+          for (const bag of this.memberBags(s)) bag.member(ev.guid, ev.name, ms).deaths++;
+        }
         const mine = this.isMine(ev.flags, ev.guid);
         const last = this.lastHitBy.get(ev.guid);
         const isPlayer = (ev.flags & FLAG.PLAYER) !== 0;

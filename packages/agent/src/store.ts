@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SessionSnapshot } from '../../core/src/combatlog/ingest';
+import type { BagSnapshot } from '../../core/src/combatlog/aggregate';
 import type { BagDrop } from '../../core/src/bags';
 
 /**
@@ -23,7 +24,7 @@ import type { BagDrop } from '../../core/src/bags';
 // 8: idle sessions get their character, and the loading screen's "UNKNOWN AREA" is no longer a zone.
 // 9: a session's totals include its boss fights. Older reads left every encounter out of the
 // session row and its ability tables, and only the log has the numbers to put them back.
-const DETAIL_SCHEMA = '9';
+const DETAIL_SCHEMA = '10';
 
 
 const SCHEMA = `
@@ -327,6 +328,80 @@ CREATE INDEX IF NOT EXISTS idx_dashboard_card_dashboard ON dashboard_card (dashb
 -- Characters the user hid. Hiding is a view setting, never a delete: every page and total leaves
 -- the character out, and unhiding brings everything back as it was. key is the roster key (see
 -- keyOf), or addon:<name> for a character only an addon knows; name is what the Hidden list shows.
+-- One grouped player's own numbers in a run (encounter_id NULL) or a boss fight, as far as the
+-- user's own log saw them. The user has a row too, so a raid roster is one table. What a raid
+-- leader's scorecard grades; bounded by the log's range, so these are a floor, not the truth.
+CREATE TABLE IF NOT EXISTS member_stat (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+  segment_id INTEGER REFERENCES zone_segment(id) ON DELETE CASCADE,
+  encounter_id INTEGER REFERENCES encounter(id) ON DELETE CASCADE,
+  guid TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  you INTEGER NOT NULL DEFAULT 0,
+  damage_done INTEGER NOT NULL DEFAULT 0,
+  healing_done INTEGER NOT NULL DEFAULT 0,
+  overheal INTEGER NOT NULL DEFAULT 0,
+  damage_taken INTEGER NOT NULL DEFAULT 0,
+  deaths INTEGER NOT NULL DEFAULT 0,
+  interrupts INTEGER NOT NULL DEFAULT 0,
+  active_s REAL NOT NULL DEFAULT 0,
+  abilities TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_member_stat_segment ON member_stat (segment_id, encounter_id);
+CREATE INDEX IF NOT EXISTS idx_member_stat_guid ON member_stat (guid);
+
+-- A role the user set by hand for a player (damage | healing | tank). Wins over the guess.
+CREATE TABLE IF NOT EXISTS member_role (
+  guid TEXT PRIMARY KEY,
+  role TEXT NOT NULL,
+  set_ms INTEGER NOT NULL
+);
+
+-- Scorecards: user-defined tiers whose checks (JSONata) grade each run, raid night or week. The
+-- results are derived from stored data and keyed by the config's hash, so an edit re-grades history.
+CREATE TABLE IF NOT EXISTS scorecard (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  subjects TEXT NOT NULL,
+  grain TEXT NOT NULL,
+  zones TEXT NOT NULL DEFAULT '[]',
+  inputs TEXT NOT NULL DEFAULT '{}',
+  template TEXT,
+  config_hash TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scorecard_tier (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scorecard_id INTEGER NOT NULL REFERENCES scorecard(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  role TEXT,
+  match TEXT NOT NULL DEFAULT 'all',
+  checks TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scorecard_result (
+  scorecard_id INTEGER NOT NULL REFERENCES scorecard(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL,
+  subject_name TEXT NOT NULL,
+  occasion TEXT NOT NULL,
+  ts_ms INTEGER NOT NULL,
+  config_hash TEXT NOT NULL,
+  tier INTEGER,
+  role TEXT,
+  checks TEXT NOT NULL,
+  doc TEXT,
+  partial INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (scorecard_id, subject, occasion)
+);
+CREATE INDEX IF NOT EXISTS idx_scorecard_result_ts ON scorecard_result (scorecard_id, subject, ts_ms DESC);
+
 CREATE TABLE IF NOT EXISTS hidden_character (
   key TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -415,6 +490,7 @@ export interface SegmentRow {
   field_deaths: number;
   players_died: number;
   casts: number;
+  interrupts: number;
   /** whose run this is: the run page compares only this character's own runs */
   character_guid: string | null;
   character_name: string | null;
@@ -796,6 +872,13 @@ export class Store {
     if (!segCols.some((c) => c.name === 'field_kills')) {
       this.db.exec('ALTER TABLE zone_segment ADD COLUMN field_kills INTEGER NOT NULL DEFAULT 0');
     }
+    if (!segCols.some((c) => c.name === 'interrupts')) {
+      this.db.exec('ALTER TABLE zone_segment ADD COLUMN interrupts INTEGER NOT NULL DEFAULT 0');
+    }
+    const encCols = this.db.prepare('PRAGMA table_info(encounter)').all() as { name: string }[];
+    if (!encCols.some((c) => c.name === 'interrupts')) {
+      this.db.exec('ALTER TABLE encounter ADD COLUMN interrupts INTEGER NOT NULL DEFAULT 0');
+    }
     if (!cols.some((c) => c.name === 'players_died')) {
       this.db.exec('ALTER TABLE session ADD COLUMN players_died INTEGER NOT NULL DEFAULT 0');
     }
@@ -1051,6 +1134,7 @@ export class Store {
       );
       for (const row of stale) {
         this.db.prepare('DELETE FROM session_ability WHERE session_id = ?').run(row.id);
+        this.db.prepare('DELETE FROM member_stat WHERE session_id = ?').run(row.id);
         dropAbilities.run(row.id);
         this.db.prepare('DELETE FROM encounter WHERE session_id = ?').run(row.id);
         this.db.prepare('DELETE FROM death WHERE session_id = ?').run(row.id);
@@ -1108,9 +1192,29 @@ export class Store {
         const insertSegment = this.db.prepare(
           `INSERT INTO zone_segment (session_id, zone_id, zone_name, kind, start_ms, end_ms,
              duration_s, engaged_s, damage_done, damage_taken, healing_done, kills, field_kills,
-             my_deaths, field_deaths, players_died, casts, character_guid, character_name)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+             my_deaths, field_deaths, players_died, casts, interrupts, character_guid, character_name)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         );
+        const insertMember = this.db.prepare(
+          `INSERT INTO member_stat (session_id, segment_id, encounter_id, guid, name, you, damage_done,
+             healing_done, overheal, damage_taken, deaths, interrupts, active_s, abilities)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        );
+        // Everyone in the group, and you beside them, so a raid roster reads one table. Only kept
+        // for instanced runs: open-world grouping is not what a roster is about, and it is most rows.
+        const selfKey = character.guid ?? (character.name || null);
+        const writeMembers = (bag: BagSnapshot, segmentId: number | null, encounterId: number | null): void => {
+          if (!bag.members || bag.members.length === 0) return;
+          for (const m of bag.members) {
+            insertMember.run(id, segmentId, encounterId, m.guid, m.name, 0, m.damageDone, m.healingDone, m.overheal,
+              m.damageTaken, m.deaths, m.interrupts, m.activeS, JSON.stringify(m.abilities));
+          }
+          if (selfKey) {
+            insertMember.run(id, segmentId, encounterId, selfKey, character.name ?? '', 1, bag.damageDone, bag.healingDone,
+              bag.overheal, bag.damageTaken, bag.myDeaths, bag.interrupts, bag.engagedS,
+              JSON.stringify([...new Set(bag.topCasts.map((c) => c.name))]));
+          }
+        };
         const insertSegmentAbility = this.db.prepare(
           'INSERT INTO segment_ability (segment_id, kind, spell_id, name, amount, hits) VALUES (?,?,?,?,?,?)',
         );
@@ -1140,6 +1244,7 @@ export class Store {
             z.deaths,
             z.playersDied,
             z.casts,
+            z.interrupts ?? 0,
             // Stamped on the run, not just the session: the run page compares this character's
             // own runs, and a run has to be able to answer "whose" without a join.
             character.guid,
@@ -1149,6 +1254,7 @@ export class Store {
           // session gets, kept against the zone visit it happened in.
           const segmentId = Number(seg.lastInsertRowid);
           segRanges.push({ startMs: z.startMs, endMs: z.endMs, id: segmentId });
+          if (z.kind === 'dungeon' || z.kind === 'raid') writeMembers(z, segmentId, null);
           for (const a of z.topAbilities) insertSegmentAbility.run(segmentId, 'damage', a.id, a.name, a.amount, a.hits);
           for (const a of z.topHealing) insertSegmentAbility.run(segmentId, 'healing', a.id, a.name, a.amount, a.hits);
           for (const a of z.topDamageTaken) insertSegmentAbility.run(segmentId, 'taken', a.id, a.name, a.amount, a.hits);
@@ -1215,11 +1321,11 @@ export class Store {
           insertPvp.run(id, d.ms, 'death', d.name, d.guid, d.spell, z.name, z.kind, character.name, character.guid);
         }
         for (const e of s.encounters) {
-          this.db
+          const encInfo = this.db
             .prepare(
               `INSERT INTO encounter (session_id, start_ms, end_ms, boss_id, boss_name, difficulty,
-                 size, success, duration_s, damage_done, damage_taken, healing_done, deaths, kills, dps)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                 size, success, duration_s, damage_done, damage_taken, healing_done, deaths, kills, dps, interrupts)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
             )
             .run(
               id,
@@ -1237,7 +1343,10 @@ export class Store {
               e.deaths,
               e.kills,
               e.dps,
+              e.interrupts ?? 0,
             );
+          const encSeg = segRanges.find((r) => e.startMs >= r.startMs && e.startMs <= r.endMs);
+          writeMembers(e, encSeg?.id ?? null, Number(encInfo.lastInsertRowid));
           for (const a of e.topAbilities) {
             this.db
               .prepare('INSERT INTO session_ability (session_id, kind, spell_id, name, amount, hits) VALUES (?,?,?,?,?,?)')

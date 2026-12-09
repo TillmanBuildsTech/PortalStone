@@ -18,6 +18,9 @@ export const HELPER_DOCS: HelperDoc[] = [
   { name: '$pct', signature: '$pct(part, whole)', example: '$pct(3, 12) = 25', what: 'a percentage; nothing when whole is 0' },
   { name: '$lua', signature: '$lua(list, n)', example: '$lua(equip, 1) = equip[0]', what: "an item by Lua's 1-based index" },
   { name: '$num', signature: '$num(value)', example: '$num("31") = 31', what: 'a number written as text, as a number' },
+  { name: '$median', signature: '$median(numbers)', example: '$median([3, 9, 4]) = 4', what: 'the middle value of a list of numbers' },
+  { name: '$percentile', signature: '$percentile(numbers, p)', example: '$percentile([1,2,3,4], 75) = 3', what: 'the value p percent of the list is at or under (nearest rank)' },
+  { name: '$between', signature: '$between(x, low, high)', example: '$between(22, 0, 30) = true', what: 'true when x is from low to high, both included' },
 ];
 
 /** Lua writes numbers as text sometimes ("31"); the same rule tracking uses. */
@@ -58,5 +61,38 @@ export function makeHelpers(hidden: Set<string>) {
       return Array.isArray(list) && i !== undefined ? list[i - 1] : undefined;
     },
     num,
+    median,
+    percentile,
+    between,
   };
+}
+
+function numbers(list: unknown): number[] {
+  const arr = Array.isArray(list) ? list : list === undefined ? [] : [list];
+  return arr.map(num).filter((n): n is number => n !== undefined).sort((a, b) => a - b);
+}
+
+/** The middle value; the mean of the two middle values for an even count. */
+export function median(list: unknown): number | undefined {
+  const xs = numbers(list);
+  if (xs.length === 0) return undefined;
+  const mid = Math.floor(xs.length / 2);
+  return xs.length % 2 ? xs[mid] : (xs[mid - 1]! + xs[mid]!) / 2;
+}
+
+/** Nearest-rank percentile: the smallest value with at least p% of the list at or under it. */
+export function percentile(list: unknown, p: unknown): number | undefined {
+  const xs = numbers(list);
+  const q = num(p);
+  if (xs.length === 0 || q === undefined) return undefined;
+  const rank = Math.min(xs.length, Math.max(1, Math.ceil((Math.min(100, Math.max(0, q)) / 100) * xs.length)));
+  return xs[rank - 1];
+}
+
+export function between(x: unknown, lo: unknown, hi: unknown): boolean | undefined {
+  const v = num(x);
+  const a = num(lo);
+  const b = num(hi);
+  if (v === undefined || a === undefined || b === undefined) return undefined;
+  return v >= a && v <= b;
 }

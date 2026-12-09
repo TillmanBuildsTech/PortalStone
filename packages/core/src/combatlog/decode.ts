@@ -83,7 +83,7 @@ export type LogEvent =
       pos?: Pos;
     }
   | { t: 'castFailed'; ms: number; srcFlags: number; spellName: string; reason: string }
-  | { t: 'interrupt'; ms: number; srcFlags: number; spellName: string; interrupted: string }
+  | { t: 'interrupt'; ms: number; srcGuid: string; srcFlags: number; spellName: string; interrupted: string }
   | { t: 'died'; ms: number; guid: string; name: string; flags: number }
   | {
       t: 'kill';
@@ -370,6 +370,7 @@ export function decode(event: string, params: string[], ms: number, layout: Layo
       event: {
         t: 'interrupt',
         ms,
+        srcGuid: at(params, h.srcGuid),
         srcFlags: flags(at(params, h.srcFlags)),
         spellName: unquote(at(params, h.payload + 1)) || 'unknown',
         interrupted: unquote(at(params, h.payload + 4)) || 'unknown',

@@ -148,23 +148,27 @@ export function explain(err: unknown, expression: string): QueryError {
 
 const fail = (error: QueryError, t0: number): EvalResponse => ({ ok: false, error, elapsedMs: Math.round(performance.now() - t0) });
 
-export async function evaluateQuery(req: EvalRequest): Promise<EvalResponse> {
-  const t0 = performance.now();
-  const expression = req.expression ?? '';
-  if (!expression.trim()) return fail({ code: 'empty', message: 'Write a query to run.' }, t0);
-  if (Buffer.byteLength(expression) > LIMITS.expressionBytes) {
-    return fail({ code: 'too_long', message: `A query can be at most ${LIMITS.expressionBytes / 1024} KB.` }, t0);
-  }
+/** A parsed expression with PortalStone's helpers and budget wired in; `reset` starts a fresh budget. */
+interface Compiled {
+  expr: jsonata.Expression;
+  reset: () => void;
+}
 
+/** Parse an expression and wire in the helpers, `$eval` refusal and the step/depth budget. */
+function compile(expression: string, hiddenNames: string[], budget?: { steps?: number; depth?: number }): Compiled | QueryError {
+  if (!expression.trim()) return { code: 'empty', message: 'Write a query to run.' };
+  if (Buffer.byteLength(expression) > LIMITS.expressionBytes) {
+    return { code: 'too_long', message: `A query can be at most ${LIMITS.expressionBytes / 1024} KB.` };
+  }
   let expr: jsonata.Expression;
   try {
     expr = jsonata(expression);
   } catch (err) {
-    return fail(explain(err, expression), t0);
+    return explain(err, expression);
   }
-  if (usesEval(expr.ast())) return fail({ code: 'eval', message: '$eval is not available in PortalStone queries.' }, t0);
+  if (usesEval(expr.ast())) return { code: 'eval', message: '$eval is not available in PortalStone queries.' };
 
-  const hidden = new Set(req.hidden.map(normalizedCharacter));
+  const hidden = new Set(hiddenNames.map(normalizedCharacter));
   const helpers = makeHelpers(hidden);
   expr.registerFunction('entries', helpers.entries, '<x-:a<o>>');
   expr.registerFunction('gold', helpers.gold, '<x-:n>');
@@ -172,13 +176,16 @@ export async function evaluateQuery(req: EvalRequest): Promise<EvalResponse> {
   expr.registerFunction('pct', helpers.pct, '<xx:n>');
   expr.registerFunction('lua', helpers.lua, '<xx:x>');
   expr.registerFunction('num', helpers.num, '<x-:n>');
+  expr.registerFunction('median', helpers.median, '<x-:n>');
+  expr.registerFunction('percentile', helpers.percentile, '<xx:n>');
+  expr.registerFunction('between', helpers.between, '<xxx:b>');
   expr.registerFunction('eval', () => {
     throw Object.assign(new Error('$eval is not available in PortalStone queries.'), { code: 'eval' });
   });
 
   // The step and depth budget, through the hooks JSONata's own test suite uses for timeboxing.
-  const maxSteps = req.budget?.steps ?? LIMITS.steps;
-  const maxDepth = req.budget?.depth ?? LIMITS.depth;
+  const maxSteps = budget?.steps ?? LIMITS.steps;
+  const maxDepth = budget?.depth ?? LIMITS.depth;
   let steps = 0;
   let depth = 0;
   const assign = expr.assign as unknown as (name: symbol, value: unknown) => void;
@@ -194,6 +201,24 @@ export async function evaluateQuery(req: EvalRequest): Promise<EvalResponse> {
   assign.call(expr, Symbol.for('jsonata.__evaluate_exit'), () => {
     depth--;
   });
+  return {
+    expr,
+    reset: () => {
+      steps = 0;
+      depth = 0;
+    },
+  };
+}
+
+const isError = (c: Compiled | QueryError): c is QueryError => !('expr' in c);
+
+export async function evaluateQuery(req: EvalRequest): Promise<EvalResponse> {
+  const t0 = performance.now();
+  const expression = req.expression ?? '';
+  const compiled = compile(expression, req.hidden, req.budget);
+  if (isError(compiled)) return fail(compiled, t0);
+  const { expr, reset } = compiled;
+  const hidden = new Set(req.hidden.map(normalizedCharacter));
 
   // Newest copy first; `newest` reads only that one.
   const files = [...req.files].sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -214,8 +239,7 @@ export async function evaluateQuery(req: EvalRequest): Promise<EvalResponse> {
     } catch (err) {
       return fail(explain(err, expression), t0);
     }
-    steps = 0;
-    depth = 0;
+    reset();
     // An account without the data (another account's characters only) adds nothing.
     if (raw === undefined && chosen.length > 1) continue;
     const detected = detectKind(normalise(raw));
@@ -270,4 +294,89 @@ function dropHidden(kind: QueryKind, value: unknown, hidden: Set<string>): unkno
     return (value as Record<string, unknown>[]).filter((r) => !ROW_NAME_FIELDS.some((f) => isHidden(r[f])));
   }
   return value;
+}
+
+/* -----------------------------------------------------------------------------------------------
+ * Documents mode: the same language and sandbox over JSON the app built (a scorecard's occasion
+ * documents), not over an addon file. Each check is compiled once and run against every document
+ * with a fresh budget, so one runaway check on one document fails only itself.
+ * --------------------------------------------------------------------------------------------- */
+
+export interface DocsRequest {
+  kind: 'docs';
+  /** boolean expressions; a result counts as a pass only when it is exactly `true` */
+  checks: string[];
+  /** an expression per check whose value is shown beside it ("486" for `dps >= 450`), or null */
+  values?: (string | null)[];
+  docs: unknown[];
+  budget?: { steps?: number; depth?: number };
+}
+
+export interface CheckOutcome {
+  pass: boolean;
+  /** the check's shown value: a number, a short string, or null */
+  value: number | string | boolean | null;
+  /** why it could not be decided (an error, or nothing to read): shown as "no data" */
+  error?: string;
+}
+
+export type DocsResponse =
+  | { ok: true; results: CheckOutcome[][]; elapsedMs: number }
+  | { ok: false; error: QueryError & { check?: number }; elapsedMs: number };
+
+export const DOCS_LIMITS = { docs: 400, checks: 128 };
+
+function shown(v: unknown): number | string | boolean | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+  if (typeof v === 'string') return v.slice(0, 60);
+  if (typeof v === 'boolean') return v;
+  return null;
+}
+
+export async function evaluateDocs(req: DocsRequest): Promise<DocsResponse> {
+  const t0 = performance.now();
+  if (req.checks.length > DOCS_LIMITS.checks) return { ok: false, error: { code: 'too_many', message: `At most ${DOCS_LIMITS.checks} checks.` }, elapsedMs: 0 };
+  if (req.docs.length > DOCS_LIMITS.docs) return { ok: false, error: { code: 'too_many', message: `At most ${DOCS_LIMITS.docs} documents a batch.` }, elapsedMs: 0 };
+  const checks: Compiled[] = [];
+  for (let i = 0; i < req.checks.length; i++) {
+    const c = compile(req.checks[i] ?? '', [], req.budget);
+    if (isError(c)) return { ok: false, error: { ...c, check: i }, elapsedMs: Math.round(performance.now() - t0) };
+    checks.push(c);
+  }
+  // A value expression that does not compile just shows nothing; the check itself still decides.
+  const values = (req.values ?? []).map((v) => {
+    if (!v) return null;
+    const c = compile(v, [], req.budget);
+    return isError(c) ? null : c;
+  });
+  const results: CheckOutcome[][] = [];
+  for (const doc of req.docs) {
+    const row: CheckOutcome[] = [];
+    for (let i = 0; i < checks.length; i++) {
+      const c = checks[i]!;
+      let pass = false;
+      let error: string | undefined;
+      try {
+        c.reset();
+        const raw = await c.expr.evaluate(doc);
+        pass = raw === true;
+        if (raw === undefined) error = 'no data';
+      } catch (err) {
+        error = explain(err, req.checks[i] ?? '').message;
+      }
+      let value: CheckOutcome['value'] = null;
+      const v = values[i];
+      if (v) {
+        try {
+          v.reset();
+          value = shown(await v.expr.evaluate(doc));
+        } catch {
+          value = null;
+        }
+      }
+      row.push(error ? { pass: false, value, error } : { pass, value });
+    }
+    results.push(row);
+  }
+  return { ok: true, results, elapsedMs: Math.round(performance.now() - t0) };
 }
