@@ -18,18 +18,26 @@ PortalStone is in beta.
 
 <img width="1080" height="1080" alt="portalstone-app-1080x1080" src="https://github.com/user-attachments/assets/aba6c77a-5f20-455f-a284-77a58fccdbc1" />
 
+**[Read the user guide →](https://tillmanbuildstech.github.io/PortalStone/)** It walks through
+installing PortalStone and every page of the app, with screenshots.
+
+<p>
+  <a href="https://tillmanbuildstech.github.io/PortalStone/guide/sessions.html"><img src="docs/images/screens/sessions.webp" alt="The Sessions page" width="49%"></a>
+  <a href="https://tillmanbuildstech.github.io/PortalStone/guide/dashboards.html"><img src="docs/images/screens/dashboard.webp" alt="A dashboard" width="49%"></a>
+</p>
+
 ## What you get
 
 | Page | What it shows |
 | --- | --- |
-| **Sessions** | Every play session: damage, healing, kills, deaths and a timeline of where you went |
-| **Runs** | Each dungeon, raid and battleground, with comparisons against your earlier runs |
-| **PvP** | Your battleground and player-versus-player record |
-| **People** | Who you have been playing with |
-| **Dashboards** | Your own views: drag, resize and choose the chart and time window |
-| **Tracked** | Values you follow over time, such as gold per character and across accounts |
-| **Addons** | What your installed addons have saved, with any number available to track |
-| **Sensor** | Each character's spec, gear, professions, lockouts and played time |
+| [**Sessions**](docs/guide/sessions.md) | Every play session: damage, healing, kills, deaths and a timeline of where you went |
+| [**Runs**](docs/guide/runs.md) | Each dungeon, raid and battleground, with comparisons against your earlier runs |
+| [**PvP**](docs/guide/pvp.md) | Your battleground and player-versus-player record |
+| [**People**](docs/guide/people.md) | Who you have been playing with |
+| [**Dashboards**](docs/guide/dashboards.md) | Your own views: drag, resize and choose the chart and time window |
+| [**Tracked**](docs/guide/tracked.md) | Values you follow over time, such as gold per character and across accounts |
+| [**Addons**](docs/guide/addons.md) | What your installed addons have saved, with any number available to track |
+| [**Sensor**](docs/guide/sensor.md) | Each character's spec, gear, professions, lockouts and played time |
 
 ## What you need
 
@@ -133,6 +141,8 @@ It does use the internet for these things, none of which uploads your history:
 Item names on the Sensor page link to Wowhead, which opens only when you click one.
 
 ## Troubleshooting
+
+More answers are in the [troubleshooting guide](docs/guide/troubleshooting.md).
 
 | Problem | What to do |
 | --- | --- |

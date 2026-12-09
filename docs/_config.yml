@@ -1,0 +1,29 @@
+# GitHub Pages site for the PortalStone user guide.
+# Published from the /docs folder of main: Settings > Pages > Deploy from a branch > main /docs.
+title: PortalStone
+description: See what your World of Warcraft sessions actually looked like.
+baseurl: /PortalStone
+repository: TillmanBuildsTech/PortalStone
+markdown: kramdown
+kramdown:
+  input: GFM
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+# Developer and planning notes stay readable on GitHub but are not part of the user site.
+exclude:
+  - BAGS.md
+  - CLIENTS.md
+  - DASHBOARDS.md
+  - MCP-PLAN.md
+  - MVP.md
+  - RELEASING.md
+  - SAVEDVARS.md
+  - SENSOR.md
+  - TECHNICAL-PLAN.md
+  - images/screens/README.md

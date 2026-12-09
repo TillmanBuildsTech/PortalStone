@@ -1,0 +1,23 @@
+- section: Start here
+  pages:
+    - { title: Home, url: / }
+    - { title: Getting started, url: /guide/getting-started.html }
+- section: Play
+  pages:
+    - { title: Sessions, url: /guide/sessions.html }
+    - { title: Runs, url: /guide/runs.html }
+    - { title: PvP, url: /guide/pvp.html }
+    - { title: People, url: /guide/people.html }
+- section: Insights
+  pages:
+    - { title: Dashboards, url: /guide/dashboards.html }
+    - { title: Tracked, url: /guide/tracked.html }
+- section: Setup
+  pages:
+    - { title: Addons, url: /guide/addons.html }
+    - { title: Sensor, url: /guide/sensor.html }
+    - { title: Connect a phone, url: /guide/connect-a-phone.html }
+    - { title: Diagnostics, url: /guide/diagnostics.html }
+- section: Help
+  pages:
+    - { title: Troubleshooting, url: /guide/troubleshooting.html }
