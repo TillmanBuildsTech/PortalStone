@@ -133,6 +133,10 @@ definitions are updated.
 The publish job signs a build provenance attestation for every zip and the setup file before
 creating the release.
 
+The publish job then copies the setup file and the addon, without their versions, onto a release
+tagged `downloads`, which the README's buttons link to. Betas update it until the first stable
+release; after that only stable releases do.
+
 `install.ps1`, the README's one-line install, is served straight from `master`: a change to it
 reaches users when it is merged, without a release.
 

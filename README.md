@@ -11,6 +11,11 @@ Your data stays on your computer: no account, no upload.
 
 PortalStone is in beta.
 
+<a href="https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-Setup.exe"><img alt="Download the PortalStone app for Windows" src="assets/brand/download-app.svg" height="84"></a>
+<a href="https://github.com/TillmanBuildsTech/PortalStone/releases/download/downloads/PortalStone-addon.zip"><img alt="Download the PortalStone in-game addon" src="assets/brand/download-addon.svg" height="84"></a>
+
+[How to install](#install) · [All versions](https://github.com/TillmanBuildsTech/PortalStone/releases)
+
 <img width="1080" height="1080" alt="portalstone-app-1080x1080" src="https://github.com/user-attachments/assets/aba6c77a-5f20-455f-a284-77a58fccdbc1" />
 
 ## What you get
@@ -33,16 +38,12 @@ PortalStone is in beta.
 
 ## Install
 
-There are two downloads on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases).
-Take the newest version of each.
+Get both files with the buttons at the top of this page:
 
 | Download | What it is |
 | --- | --- |
-| `PortalStone-Setup-<version>.exe` | The app |
-| `PortalStone-addon-<version>.zip` | The in-game addon (recommended) |
-
-You do not need the "Source code" files, or `portalstone-<version>.zip` (the app uses it to update
-itself).
+| `PortalStone-Setup.exe` | The app |
+| `PortalStone-addon.zip` | The in-game addon (recommended) |
 
 ### 1. The addon
 
@@ -50,7 +51,7 @@ The combat log has no record of your talents, gear, professions or gold. The add
 keeps combat logging switched on so you never lose a session.
 
 1. Close the game.
-2. Unzip `PortalStone-addon-<version>.zip` into
+2. Unzip `PortalStone-addon.zip` into
    `World of Warcraft\_forever_\Interface\AddOns`.
 3. Check that you now have `AddOns\PortalStone\PortalStone.toc`.
 4. Start the game and make sure **PortalStone Sensor** is ticked in the AddOns list.
@@ -60,7 +61,7 @@ page and per-character gold do not.
 
 ### 2. The app
 
-1. Run `PortalStone-Setup-<version>.exe`. Windows may warn that it is from an unknown publisher:
+1. Run `PortalStone-Setup.exe`. Windows may warn that it is from an unknown publisher:
    choose **More info**, then **Run anyway**.
 2. Follow the wizard. Check the World of Warcraft folder it found.
 3. Finish. Your browser opens at <http://127.0.0.1:48120>.
@@ -81,8 +82,8 @@ looks for new data every 60 seconds.
 Every release is scanned with Microsoft Defender before it is published. No scan can promise a file
 is safe, so you can also check for yourself:
 
-- **It arrived intact.** Run `Get-FileHash <file>` and compare the result with the `.sha256` file
-  beside it on the releases page.
+- **It arrived intact.** Run `Get-FileHash <file>` and compare the result with the matching `.sha256`
+  file of the newest version on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases).
 - **It was built from this code.** With the [GitHub CLI](https://cli.github.com) installed and signed
   in, run `gh attestation verify <file> -R TillmanBuildsTech/PortalStone`.
 - **Other antivirus engines.** Upload the file to [VirusTotal](https://www.virustotal.com).

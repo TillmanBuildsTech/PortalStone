@@ -170,3 +170,28 @@ jobs:
             --notes "Scanned with Microsoft Defender (definitions $DEFINITIONS) before publishing. [Verify your download](https://github.com/$GH_REPO#verify-your-download)." \
             --generate-notes \
             "${FLAGS[@]}"
+
+      # Fixed addresses for the README's download buttons: GitHub's own "latest" link skips
+      # prereleases. A beta takes them over only while there is no stable release. The updater and
+      # install.ps1 ignore this release, because its files carry no version.
+      - name: Point the download buttons at this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          if [[ "$PRERELEASE" == "true" ]]; then
+            STABLE=$(gh release list --exclude-pre-releases --exclude-drafts --json tagName --jq length)
+            if [[ "$STABLE" != "0" ]]; then exit 0; fi
+          fi
+          cp "dist/PortalStone-Setup-$VERSION.exe" PortalStone-Setup.exe
+          cp "dist/PortalStone-addon-$VERSION.zip" PortalStone-addon.zip
+          NOTES="The files behind the README's download buttons. Currently $VERSION."
+          if gh release view downloads > /dev/null 2>&1; then
+            gh release edit downloads --notes "$NOTES"
+          else
+            gh release create downloads --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Latest downloads" --notes "$NOTES"
+          fi
+          gh release upload downloads PortalStone-Setup.exe PortalStone-addon.zip --clobber
