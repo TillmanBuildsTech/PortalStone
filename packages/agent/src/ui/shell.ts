@@ -170,6 +170,18 @@ nav { position: fixed; top: 0; left: 0; z-index: 40; height: 100vh; height: 100d
   transform: translateX(-100%); transition: transform .24s ease; overflow-y: auto;
   overscroll-behavior: contain; }
 .nav-toggle:checked ~ nav { transform: translateX(0); }
+/* The update dot: a small red badge over the Diagnostics icon (and the hamburger / More tab). */
+.ico-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.hamburger { position: relative; }
+.nav-dot { position: absolute; top: -3px; right: -4px; width: 9px; height: 9px; border-radius: 50%;
+  background: #e5372b; box-shadow: 0 0 0 2px var(--panel), 0 0 6px rgba(229,55,43,.7); pointer-events: none; }
+.hamburger .nav-dot { top: 2px; right: 1px; box-shadow: 0 0 0 2px var(--bg); }
+.tabbar .nav-dot { box-shadow: 0 0 0 2px #120f0b; }
+.row-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; line-height: 1.5; }
+.row-tags .pill { margin: 0; }
+td div.sub { font-size: 11.5px; line-height: 1.35; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .nav-head { display: flex; align-items: center; justify-content: space-between; height: 52px;
   padding: 0 12px 0 20px; border-bottom: 1px solid var(--line-soft); flex: 0 0 auto; }
 .nav-title { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink-faint); }
@@ -633,6 +645,7 @@ tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
   table.stack td .meter { margin: 4px 0 0; width: 100%; max-width: 90px; }
   table.stack td .sub { font-size: 11px; }
   table.stack td:empty { display: none; }
+  table.stack td.span2 { grid-column: span 2; }
   table.stack tr.err { border-color: rgba(255,107,97,.45); }
   table.stack tr:target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 24px -6px rgba(200,170,110,.5); }
   table.stack tr td, table.stack tr:target td { background: none; box-shadow: none; }
@@ -712,8 +725,15 @@ export function page(title: string, body: string, opts: PageOptions = {}): strin
   const scripts = (opts.scripts ?? []).map((src) => `<script src="${esc(src)}" defer></script>`).join('');
   const char = opts.scope ? (opts.ctx?.character ?? null) : null;
   const on = (key: NavKey): string => (key === opts.active ? ' class="on" aria-current="page"' : '');
+  // A red dot on Diagnostics (where the version and the update controls live) while a newer build
+  // waits, and on whatever opens the drawer when the sidebar is not on screen.
+  const notice = updateNotice(opts.ctx?.update);
+  const dot = notice ? `<i class="nav-dot" title="${esc(notice)}"></i>` : '';
+  const sr = notice ? `<span class="sr-only"> (${esc(notice)})</span>` : '';
   const link = (n: NavItem): string =>
-    `<a href="${esc(withCharacter(n.href, char))}"${on(n.key)}>${icon(n.key)}<span>${esc(n.label)}</span></a>`;
+    `<a href="${esc(withCharacter(n.href, char))}"${on(n.key)}>${
+      n.key === 'diagnostics' ? `<span class="ico-wrap">${icon(n.key)}${dot}</span>` : icon(n.key)
+    }<span>${esc(n.label)}${n.key === 'diagnostics' ? sr : ''}</span></a>`;
   const nav = NAV_GROUPS.map(
     (g) => `<div class="nav-group"><div class="nav-group-title">${esc(g.title)}</div>${g.items.map(link).join('')}</div>`,
   ).join('');
@@ -738,7 +758,7 @@ export function page(title: string, body: string, opts: PageOptions = {}): strin
 <title>${esc(title)} · PortalStone</title><style>${CSS}</style>${styles}${scripts}</head>
 <body><input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
 <header><div class="bar">
-<label for="nav-toggle" class="hamburger" aria-hidden="true"><span></span><span></span><span></span></label>
+<label for="nav-toggle" class="hamburger" aria-hidden="true"><span></span><span></span><span></span>${dot}</label>
 ${brand('pg-h')}
 <div class="hdr-right">${switcher}${scanStatus(opts.ctx)}</div>
 </div></header>
@@ -751,7 +771,18 @@ ${opts.ctx?.update ? updateBanner(opts.ctx.update) : ''}
 <footer>PortalStone v${esc(VERSION)} · Read from your own combat logs · Nothing leaves this machine</footer>
 <div class="tabbar" role="navigation" aria-label="Quick">${tabs}<label for="nav-toggle"${
     moreOn ? ' class="on"' : ''
-  }>${icon('more')}<span>More</span></label></div>${SCROLL_HINTS}</body></html>`;
+  }><span class="ico-wrap">${icon('more')}${dot}</span><span>More</span></label></div>${SCROLL_HINTS}</body></html>`;
+}
+
+/**
+ * Why the Diagnostics link carries a dot, or null when it does not: a newer build is on offer, or
+ * the last update attempt failed. A running update already has its own progress strip.
+ */
+export function updateNotice(u: UpdateState | undefined): string | null {
+  if (!u) return null;
+  if (u.apply.phase === 'error') return 'update failed';
+  if (u.apply.phase === 'idle' && u.latest) return `v${u.latest.version} available`;
+  return null;
 }
 
 /** Logs whose last read failed. Stored per file, so it outlives the scan that found the failure. */
@@ -911,6 +942,15 @@ export function cards(items: CardSpec[]): string {
         <div class="v">${c.v}${c.hint ? ` <small>${esc(c.hint)}</small>` : ''}</div></div>`,
     )
     .join('')}</div>`;
+}
+
+/**
+ * A row's name with its tags (kind, spec) on their own line underneath, never beside it: inline
+ * pills ended up beside a short name and below a long one, so the column looked ragged.
+ */
+export function nameWithTags(name: string, ...tags: string[]): string {
+  const t = tags.map((x) => x.trim()).filter(Boolean);
+  return t.length ? `${name}<div class="row-tags">${t.join(' ')}</div>` : name;
 }
 
 export function kindPill(kind: string | null | undefined): string {

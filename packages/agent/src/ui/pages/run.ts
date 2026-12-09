@@ -112,8 +112,8 @@ export function renderRun(ctx: Ctx, id: number): string | null {
           `<div class="row"><div class="col">
              <ul class="kv">
                <li><span>this run</span><b>${num(t.rate)} ${unit}</b></li>
-               <li><span>your median in ${seg.zone_name}</span><b>${num(median)} ${unit}</b></li>
-               <li><span>your best in ${seg.zone_name}</span><b>${num(best)} ${unit}</b></li>
+               <li><span>your median in ${esc(seg.zone_name)}</span><b>${num(median)} ${unit}</b></li>
+               <li><span>your best in ${esc(seg.zone_name)}</span><b>${num(best)} ${unit}</b></li>
                <li><span>runs compared</span><b>${num(comparable.length + 1)}</b></li>
              </ul>
            </div>
@@ -212,7 +212,7 @@ export function renderRun(ctx: Ctx, id: number): string | null {
   const body = `
     <div class="crumbs"><a href="/">Sessions</a> <span>/</span> ${sessionLink}
       <span>/</span> <span>Run ${index + 1} of ${siblings.length}</span></div>
-    <h1>${seg.zone_name}${kindPill(seg.kind)}${
+    <h1>${esc(seg.zone_name)}${kindPill(seg.kind)}${
       specGuess ? specPill(specGuess.spec, specTitle(specGuess)) : ''
     }</h1>
     ${metas([

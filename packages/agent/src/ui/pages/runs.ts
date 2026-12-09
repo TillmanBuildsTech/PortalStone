@@ -6,7 +6,7 @@
  * session's scenery, not runs, so they live on the session page, not here. Every row opens that
  * run's own performance page.
  */
-import { kindPill, metas, page, section, table, withCharacter } from '../shell';
+import { kindPill, metas, nameWithTags, page, section, table, withCharacter } from '../shell';
 import { dur, esc, num, when } from '../format';
 import type { Ctx } from '../context';
 import { throughputFrom } from './sessionStats';
@@ -64,7 +64,7 @@ export function renderRuns(ctx: Ctx, opts: { kind?: string | null } = {}): strin
       ? `<td class="l"><a href="${withCharacter('/runs', r.character_guid ?? r.character_name)}">${esc(r.character_name || '—')}</a></td>`
       : '';
     return `<tr>
-      <td class="l"><a href="/run?id=${r.id}">${esc(r.zone_name)}</a>${kindPill(r.kind)}</td>${who}
+      <td class="l">${nameWithTags(`<a href="/run?id=${r.id}">${esc(r.zone_name)}</a>`, kindPill(r.kind))}</td>${who}
       <td class="l">${when(r.start_ms, off)}</td>
       <td>${dur(r.duration_s)}</td>
       <td>${dur(r.engaged_s)}</td>

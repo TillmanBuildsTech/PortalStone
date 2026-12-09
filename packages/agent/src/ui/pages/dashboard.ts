@@ -94,7 +94,9 @@ export function renderDashboards(ctx: Ctx): string {
                  <td class="l"><a href="/dashboard?id=${d.id}">${esc(d.name)}</a></td>
                  <td>${num(d.cards)}</td>
                  <td class="l sub">${d.updated_ms ? ago(d.updated_ms) : '—'}</td>
-                 <td><form method="post" action="/dashboard/delete">
+                 <td><form method="post" action="/dashboard/delete" onsubmit="return confirm(${esc(
+                   JSON.stringify(`Delete the dashboard "${d.name}" and its ${d.cards} card${d.cards === 1 ? '' : 's'}? This cannot be undone.`),
+                 )})">
                    <input type="hidden" name="id" value="${d.id}">
                    <button type="submit" class="linkbtn" title="Delete this dashboard and its cards">Delete</button>
                  </form></td>
@@ -155,7 +157,9 @@ export function renderDashboard(ctx: Ctx, id: number): string | null {
       <div class="col">
         ${section(
           'delete',
-          `<form method="post" action="/dashboard/delete">
+          `<form method="post" action="/dashboard/delete" onsubmit="return confirm(${esc(
+             JSON.stringify(`Delete the dashboard "${dashboard.name}" and its cards? This cannot be undone.`),
+           )})">
              <input type="hidden" name="id" value="${id}">
              <div class="sub">Removes this dashboard and its cards. Combat history, tracked values and
                bag drops are untouched; only the arrangement goes.</div>
@@ -474,7 +478,9 @@ function renderCardSection(ctx: Ctx, card: DashboardCardRow, w: number, h: numbe
       ${range > 0 ? `<span class="pill range" title="${esc(rangeLabel(range))}">${esc(rangeLabel(range, true))}</span>` : ''}
       <span class="dash-tools">
         <a class="linkbtn" href="/dashboard/card/edit?id=${card.id}" title="Edit this card">Edit</a>
-        <form method="post" action="/dashboard/card/remove">
+        <form method="post" action="/dashboard/card/remove" onsubmit="return confirm(${esc(
+          JSON.stringify(`Remove the card "${title}" from this dashboard?`),
+        )})">
           <input type="hidden" name="id" value="${card.id}">
           <input type="hidden" name="dashboard" value="${card.dashboard_id}">
           <button type="submit" class="linkbtn" title="Remove this card">Remove</button>
