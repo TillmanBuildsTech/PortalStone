@@ -18,6 +18,7 @@
  */
 import type { AddonQueryRow, SessionRow, Store, TrackedMetricRow, ZoneAggregateRow } from '../store';
 import { keyOwner, listSeries, parseResult, seriesSamples, type Series } from '../series';
+import { scorecards as allScorecards, subjects as scorecardSubjects } from '../scorecards/db';
 import type { InstallInfo } from '../discover';
 import { isCharacter } from '../characters';
 import { readSensor, SENSOR_FILE } from '../sensor';
@@ -88,7 +89,7 @@ export interface CardPoint {
 export interface MetricDef {
   id: string;
   label: string;
-  group: 'combat' | 'places' | 'bags' | 'tracked' | 'queries' | 'compare';
+  group: 'combat' | 'places' | 'bags' | 'tracked' | 'queries' | 'scorecards' | 'compare';
   shape: MetricShape;
   unit: Unit;
   /** what a stat card leads with: the last reading, or the sum of the categories */
@@ -130,6 +131,7 @@ export const GROUPS: { id: MetricDef['group']; label: string }[] = [
   { id: 'bags', label: 'bags — drop counts' },
   { id: 'tracked', label: 'tracked values — from addons' },
   { id: 'queries', label: 'queries — your own logic' },
+  { id: 'scorecards', label: 'scorecards — your tiers over time' },
 ];
 
 export const VIEWS: { id: CardView; label: string; hint: string }[] = [
@@ -682,8 +684,31 @@ export function compareMetric(store: Store, id: string, all?: Series[]): MetricD
   };
 }
 
+/**
+ * A scorecard on a dashboard: its tier over time (best tier = number of tiers, none = 0) for its
+ * newest subject. The stat view shows the medal and the recent strip instead of a number.
+ */
+export function scorecardMetrics(store: Store): MetricDef[] {
+  return allScorecards(store)
+    .filter((c) => c.subjects !== 'members')
+    .map((c) => ({
+      id: `scorecard:${c.id}`,
+      label: c.name,
+      group: 'scorecards' as const,
+      shape: 'time' as const,
+      unit: 'plain' as const,
+      stat: 'latest' as const,
+      description: `Your "${c.name}" scorecard: the tier earned each time, best tier highest.`,
+      points: (s: Store, since: number | null) => {
+        const subject = scorecardSubjects(s, c)[0]?.subject;
+        if (!subject) return [];
+        return seriesSamples(s, `scorecard:${c.id}/${subject}`, since, 500).map((p) => ({ label: dateLabel(p.ts_ms), value: p.value, ts: p.ts_ms, title: `${when(p.ts_ms)} · tier ${p.value}` }));
+      },
+    }));
+}
+
 export function metricCatalog(store: Store): MetricDef[] {
-  return [...COMBAT, ...PLACES, ...BAGS, ...trackedMetrics(store), ...store.queries().map((q) => queryMetric(store, q))];
+  return [...COMBAT, ...PLACES, ...BAGS, ...trackedMetrics(store), ...store.queries().map((q) => queryMetric(store, q)), ...scorecardMetrics(store)];
 }
 
 export function findMetric(store: Store, id: string): MetricDef | undefined {

@@ -6,6 +6,36 @@ with their generated notes; this file records each stable release.
 
 ## [Unreleased]
 
+## [1.2.0] - unreleased
+
+Scorecards: set the bar for gold, silver and bronze, and see every run, raid night or week graded
+against it.
+
+### Highlights
+
+- **Scorecards** (new page under Insights): name up to five tiers and the checks each needs, and
+  PortalStone grades every dungeon run, boss fight, raid night, session, day or week from what it
+  already records. Each scorecard shows your latest tier and streak, what each tier needs against
+  your last numbers, the tier over time with a metric overlay, and what the next tier up missed.
+- **Checks** are picked from a list (DPS while engaged, deaths, time against your average there,
+  overheal, interrupts, wipes, your output against the group's median and more), or written as
+  JSONata expressions over the occasion, your earlier grades and addon numbers. They run in the same
+  sandbox as queries, so a bad check fails on its own.
+- **Raid roster**: grade every raid member your log saw, each role against its own tiers, over the
+  last six raid nights, with partial and absent nights marked. Roles are worked out from what each
+  player cast, or set by hand on their People page.
+- **Live preview and suggested thresholds** in the editor, from your own history. Saving re-grades
+  the whole history under the new rules.
+- **Templates**: Dungeon DPS, Clean raid night, Raid roster by role, Healer efficiency, and Weekly
+  gold (once gold is tracked from an addon).
+- Scorecards on **dashboards** (medal and recent grades), and as series for compare cards.
+
+### Changed
+
+- The combat log reader now keeps per-player numbers for your party and raid members (damage,
+  healing, damage taken, deaths, interrupts, time in combat, abilities cast) for each run and boss
+  fight. Logs already read are read once more on the first start.
+
 ## [1.1.0] - unreleased
 
 Your own logic over addon data. Everything an addon saves can now be browsed, queried and charted,
