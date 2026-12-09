@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in PortalStone is wrong, missing or broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't attach whole combat logs or your database publicly: they
+        contain character names. For a security problem, use SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: PortalStone version
+      description: Shown at the bottom of every page, for example 1.0.0.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - App (a page in the browser)
+        - In-game addon
+        - Setup or update
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: flavor
+    attributes:
+      label: Game flavor
+      description: For example WoW Forever (_forever_).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to see it again help a lot. Screenshots are welcome (blur other players' names if you like).
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: What Diagnostics shows
+      description: Open Diagnostics in the app and paste anything relevant, such as a failing log's error.
+      render: text

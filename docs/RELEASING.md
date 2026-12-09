@@ -27,6 +27,16 @@ The branch name is the version. Each version is released once: a later push to t
 at the version step. For a fix to a shipped version, branch `release/0.1.1` from `release/0.1.0`,
 commit the fix there and push, then bring the fix back to `main`.
 
+### Cutting 1.0.0 (and any stable)
+
+1. Move the `[Unreleased]` notes in `CHANGELOG.md` under a `## [x.y.z] - <date>` heading and merge
+   to `main`. CI checks that the version in `package.json` has a section.
+2. Let the resulting `x.y.z-beta.<n>` build publish, install it, and try it.
+3. Push that commit as `release/x.y.z` (as above). The stable release's notes open with its
+   `CHANGELOG.md` section (`scripts/changelog-notes.mjs`), followed by GitHub's generated notes.
+4. A stable build defaults to the stable update channel, so stable users are not offered later
+   betas. The README's download buttons switch to it and stop following betas.
+
 ## What the workflow does
 
 `.github/workflows/release.yml`:

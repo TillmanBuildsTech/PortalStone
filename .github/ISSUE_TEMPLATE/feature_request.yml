@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest something PortalStone could show or do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to see or do?
+      description: Describe it in game terms, for example "how my Molten Core clears compare week to week".
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter to you?
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: Addons you use for this today, screenshots or sketches.

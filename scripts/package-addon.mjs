@@ -55,6 +55,9 @@ for (const f of files) {
   entries.push({ name: `${addonName}/${f}`, data });
 }
 
+// The repository's MIT license rides along, so the addon carries its terms wherever it is shared.
+entries.push({ name: `${addonName}/LICENSE.txt`, data: await readFile(join(root, 'LICENSE')) });
+
 await mkdir(distDir, { recursive: true });
 // "-addon" because the app's portalstone-<version>.zip differs only in case, which Windows ignores.
 const zipName = `${addonName}-addon-${version}.zip`;

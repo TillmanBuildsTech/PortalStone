@@ -158,6 +158,14 @@ jobs:
       id-token: write # these two sign the build provenance
       attestations: write
     steps:
+      # Only for CHANGELOG.md and the script that reads it: the files to publish come from the build.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           name: downloads
@@ -186,10 +194,16 @@ jobs:
           FLAGS=()
           if [[ "$PRERELEASE" == "true" ]]; then FLAGS+=(--prerelease); fi
           if [[ -n "$NOTES_START_TAG" ]]; then FLAGS+=(--notes-start-tag "$NOTES_START_TAG"); fi
+          # A stable release opens with its CHANGELOG.md section; GitHub's generated notes follow.
+          {
+            node scripts/changelog-notes.mjs "$VERSION"
+            echo
+            echo "Scanned with Microsoft Defender (definitions $DEFINITIONS) before publishing. [Verify your download](https://github.com/$GH_REPO#verify-your-download)."
+          } > release-notes.md
           gh release create "v$VERSION" dist/* \
             --target "$GITHUB_SHA" \
             --title "PortalStone $VERSION" \
-            --notes "Scanned with Microsoft Defender (definitions $DEFINITIONS) before publishing. [Verify your download](https://github.com/$GH_REPO#verify-your-download)." \
+            --notes-file release-notes.md \
             --generate-notes \
             "${FLAGS[@]}"
 

@@ -21,7 +21,7 @@ const DIST_INPUTS = [
   /^packages\/[^/]+\/(src\/|package\.json$|tsconfig\.json$)/,
   /^scripts\/(build-release|build-installer|package-addon|updater)\.mjs$/,
   /^scripts\/lib\/(version|zip)\.mjs$/,
-  /^(package\.json|package-lock\.json|tsconfig\.base\.json)$/,
+  /^(package\.json|package-lock\.json|tsconfig\.base\.json|LICENSE|THIRD-PARTY-NOTICES\.md)$/,
 ];
 
 /** @param {string[]} paths repo-relative, forward slashes */

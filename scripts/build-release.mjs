@@ -82,6 +82,9 @@ for (const [name, from] of Object.entries(staticFiles)) {
 // to swap this folder for a newer one. It is plain node, copied as-is.
 await cp(join(root, 'scripts', 'updater.mjs'), join(outDir, 'updater.mjs'));
 
+// The license and the third-party notices travel with every copy of the app.
+for (const f of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) await cp(join(root, f), join(outDir, f));
+
 // A console launcher, so a first look after building does not need the full node invocation.
 await writeFile(
   join(outDir, 'portalstone.cmd'),
@@ -107,7 +110,7 @@ console.log(`  portalstone.mjs        ${kb(bundleBytes)} (${inputs} input module
 console.log(`  portalstone.mjs.map    ${kb(mapBytes)}`);
 console.log(assetLines.join('\n'));
 console.log(`  updater.mjs            ${kb(await sizeOf(join(outDir, 'updater.mjs')))}`);
-console.log(`  portalstone.cmd`);
+console.log(`  portalstone.cmd, LICENSE, THIRD-PARTY-NOTICES.md`);
 console.log(`\nNext: node "${join(outDir, 'portalstone.mjs')}" --once   # or --open for the UI`);
 console.log('      npm run service:install                            # install as a Windows service');
 console.log(`      (${modules} output file(s) written)`);
