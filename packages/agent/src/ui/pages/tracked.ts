@@ -19,6 +19,7 @@ import { isTable } from '../../../../core/src/savedvars/lua';
 import { collectValues, entityOptions, pinEntity } from '../../../../core/src/savedvars/shape';
 import { diffMembers, parseMembers, parsePath, toNumber, type Member } from '../../tracking';
 import { itemIdFromString } from '../../items';
+import { sameCharacter } from '../../characters';
 import type { TrackedMetricRow, TrackedSampleRow } from '../../store';
 import { encodePath } from './addon';
 
@@ -57,6 +58,8 @@ export function renderTracked(ctx: Ctx): string {
   const details = store.itemNameDetails(itemIds);
   const names = new Map([...details].map(([id, d]) => [id, d.name]));
 
+  const characters = store.characters().map((c) => c.name);
+
   const bodies = metrics.map((m) => {
     const samples = allSamples.get(m.id) ?? [];
     const latest = samples[samples.length - 1];
@@ -66,10 +69,11 @@ export function renderTracked(ctx: Ctx): string {
       ? `<a href="/addon?f=${file.id}&path=${encodePath(segments)}">${esc(m.label)}</a>`
       : `<span class="pill bad">${esc(m.addon_file)} not installed</span>`;
 
-    // A pinned series says whose it is; an unpinned one says it is a sum, because the sum of two
-    // characters' money is a number neither of them can spend.
-    const who = m.entity
-      ? `<span class="pill sel">${esc(m.entity)}</span>`
+    // A series about one character says whose it is; an unpinned one says it is a sum, because the
+    // sum of two characters' money is a number neither of them can spend.
+    const subject = subjectOf(m, segments, characters);
+    const who = subject
+      ? `<span class="pill sel">${esc(subject.name)}</span>`
       : segments.includes('*')
         ? '<span class="pill">all entities</span>'
         : '';
@@ -93,7 +97,8 @@ export function renderTracked(ctx: Ctx): string {
     ]);
 
     const copies = files.filter((f) => f.file.toLowerCase() === m.addon_file.toLowerCase());
-    return `<section>${header}${meta}${instanceChoices(m, copies, segments)}${
+    const picker = subject ? characterPicker(m, copies, subject) : '';
+    return `<section>${header}${meta}${picker}${instanceChoices(m, copies, segments)}${
       m.kind === 'set' ? setBody(m, samples, names, details) : numberBody(m, samples)
     }</section>`;
   });
@@ -116,6 +121,78 @@ export function renderTracked(ctx: Ctx): string {
      </div>`,
     { active: 'tracked', refresh: 60, ctx },
   );
+}
+
+interface Subject {
+  name: string;
+  /** the path without the global's name, with the character's step turned into a wildcard */
+  path: string[];
+}
+
+/**
+ * The one character a series is about: chosen when it was tracked, or written into its path (tracking
+ * `forever["Some Name"].level` straight from the addon page does that).
+ */
+function subjectOf(m: TrackedMetricRow, segments: string[], characters: string[]): Subject | null {
+  const rel = segments[0] === m.global_name ? segments.slice(1) : segments;
+  if (m.entity) return rel.includes('*') ? { name: m.entity, path: rel } : null;
+  const at = rel.findIndex((step) => characters.some((c) => sameCharacter(step, c)));
+  return at < 0 ? null : { name: rel[at]!, path: rel.map((step, i) => (i === at ? '*' : step)) };
+}
+
+/**
+ * Switch to the same value for another character, and say so when this one has stopped updating:
+ * a series reads one character from one account's file, and neither follows you when you change.
+ */
+function characterPicker(m: TrackedMetricRow, copies: AddonFile[], subject: Subject): string {
+  const at = subject.path.indexOf('*');
+  const found = new Map<string, { path: string[]; key: string; file: AddonFile; own: number | null }>();
+  // Newest first, so a name held by two accounts is read from the one written last.
+  for (const file of [...copies].sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+    const global = readAddon(file).globals.find((g) => g.name === m.global_name);
+    if (!global || !isTable(global.value)) continue;
+    // The step above the character is the realm, in addons that group by one, and another account's
+    // characters may be filed under a different realm.
+    const realms = at > 0 ? entityOptions(global.value, [...subject.path.slice(0, at - 1), '*']) : [];
+    const paths = at > 0 ? realms.map((r) => subject.path.map((step, i) => (i === at - 1 ? r : step))) : [subject.path];
+    for (const path of paths) {
+      for (const key of entityOptions(global.value, path)) {
+        const id = JSON.stringify([path, key]);
+        const values = collectValues(global.value, pinEntity(path, key));
+        if (found.has(id) || values.length === 0) continue;
+        found.set(id, { path, key, file, own: m.kind === 'set' ? null : toNumber(values[0]!) });
+      }
+    }
+  }
+
+  const current = JSON.stringify([subject.path, subject.name]);
+  const mine = found.get(current);
+  const newest = copies.reduce((a, f) => Math.max(a, f.mtimeMs), 0);
+  const stale = !mine
+    ? `<b>Not updating.</b> ${esc(subject.name)} is no longer in ${esc(m.addon_file)}.`
+    : newest - mine.file.mtimeMs > 86_400_000
+      ? `<b>Not updating.</b> ${esc(subject.name)} is saved under account
+         <span class="mono">${esc(mine.file.account)}</span>, last written ${ago(mine.file.mtimeMs)}. Your newer
+         ${esc(m.addon_file)} is under a different account.`
+      : '';
+  const notice = stale ? `<div class="notice" style="margin:10px 0 0">${stale}</div>` : '';
+
+  const others = [...found].filter(([id]) => id !== current).map(([, other]) => other);
+  if (others.length === 0) return notice;
+  const options = others
+    .map(({ path, key, own }) => {
+      const value = JSON.stringify([encodePath([m.global_name, ...path]), key]);
+      return `<option value="${esc(value)}">${esc(key)}${own === null ? '' : ` — ${quantity(own, m.unit)}`}</option>`;
+    })
+    .join('');
+  return `${notice}<form method="post" action="/track" class="sub" style="margin:10px 0 0">
+      <input type="hidden" name="f" value="${esc(others[0]!.file.id)}">
+      <input type="hidden" name="labelBase" value="${esc(m.label.split(' · ')[0]!)}">
+      <input type="hidden" name="unit" value="${esc(m.unit)}">
+      <input type="hidden" name="kind" value="${esc(m.kind)}">
+      another character <select name="pick" class="unit">${options}</select>
+      <button type="submit" class="linkbtn" title="Adds a series for them; this one keeps its history">Track</button>
+    </form>`;
 }
 
 /**
