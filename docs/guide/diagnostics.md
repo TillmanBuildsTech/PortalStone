@@ -32,9 +32,13 @@ logging in and straight back out, is harmless.
 | Unknown lines | Log lines PortalStone did not recognise. A few hundred is normal |
 | Item names cached | Item names fetched, if you configured a source for them |
 
-**Updates:** the installed version, the update channel (*beta* includes prereleases, *stable* does
-not), when it last checked and whether you are up to date. **Check now** checks immediately, and
-**Switch to stable channel** (or back to beta) changes which releases you are offered.
+**Updates:** the installed version, which releases you are offered (stable only, or stable and
+pre-releases), when it last checked and whether you are up to date. **Check now** checks
+immediately. Tick **Include pre-releases** to be offered betas too; untick it for stable releases
+only. The same checkbox is on the update banner.
+
+> The screenshot above is from an older version, which had a *Switch to stable channel* button in
+> place of the checkbox.
 
 **Combat logs** lists each log file: its size, how far it has been read, the log layout PortalStone
 matched and how sure it is, the game build, unknown lines and its state (*ok* or the error).

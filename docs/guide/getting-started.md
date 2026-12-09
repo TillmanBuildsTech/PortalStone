@@ -67,7 +67,8 @@ If you use another addon that only logs inside instances, such as AutoCombatLogg
 
 ## Updating
 
-PortalStone shows a banner when a new version is out. Click **Update & restart**. If the new version
+PortalStone shows a banner when a new version is out. Click **Update & restart**. Tick
+**Include pre-releases** on the banner, or on [Diagnostics](diagnostics.md), if you want betas too. If the new version
 will not start, the old one is put back, and your history carries over either way. To update the
 addon, close the game and unzip the new version over the old one.
 
