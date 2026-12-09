@@ -6,7 +6,7 @@
  * mid-line stat block cannot shift them. Prefix-shaped payload fields (miss type, cast failure
  * reason) are read from just after the unit header, where they have always lived.
  */
-import { at, flags, isGuid, isZeroGuid, num, unquote } from './fields';
+import { FLAG, at, flags, isGuid, isZeroGuid, num, unquote } from './fields';
 import {
   DAMAGE_EVENTS,
   HEAL_EVENTS,
@@ -93,6 +93,8 @@ export type LogEvent =
       dstGuid: string;
       dstName: string;
     }
+  /** nothing to count, but it names the player: all an idle session may ever show of them */
+  | { t: 'self'; guid: string; name: string; flags: number }
   | { t: 'unknown'; ms: number; event: string };
 
 const MISS_EVENTS = new Set(['SPELL_MISSED', 'SWING_MISSED', 'RANGE_MISSED', 'SPELL_PERIODIC_MISSED']);
@@ -248,6 +250,19 @@ export function decode(event: string, params: string[], ms: number, layout: Layo
   }
 
   if (event.endsWith('_SUPPORT')) return { event: null, skipped: true };
+
+  if (event.startsWith('SPELL_AURA_')) {
+    const h = headerIndex(layout.infoGuid);
+    for (const [guid, name, bits] of [
+      [h.srcGuid, h.srcName, h.srcFlags],
+      [h.dstGuid, h.dstName, h.dstFlags],
+    ] as const) {
+      const f = flags(at(params, bits));
+      if (f & FLAG.MINE && at(params, guid).startsWith('Player-')) {
+        return { event: { t: 'self', guid: at(params, guid), name: unquote(at(params, name)), flags: f } };
+      }
+    }
+  }
 
   if (IGNORED_EVENTS.has(event)) return { event: null, skipped: true };
 

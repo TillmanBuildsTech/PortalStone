@@ -20,7 +20,8 @@ import type { BagDrop } from '../../core/src/bags';
 // bump buys one full re-read.
 // 7: the companion roster (who you were grouped with) is derived from affiliation bits older reads
 // discarded, so it cannot be backfilled from stored rows — one full re-read populates it.
-const DETAIL_SCHEMA = '7';
+// 8: idle sessions get their character, and the loading screen's "UNKNOWN AREA" is no longer a zone.
+const DETAIL_SCHEMA = '8';
 
 
 const SCHEMA = `
