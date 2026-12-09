@@ -29,6 +29,8 @@ writes to your PC, keeps the history, and shows it in your browser. Nothing leav
 
 ### Changed since the last beta
 
+- New **Appearance** page: pick a dark colour theme, or upload your own wallpaper and choose how
+  much it is darkened behind the text.
 - A red dot on **Diagnostics** (and on the menu button) when a newer version is available.
 - Run badges (Dungeon, Raid, Battleground) always sit under the run name.
 - Deleting a dashboard or removing a card asks first.

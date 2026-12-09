@@ -17,6 +17,7 @@
     - { title: Addons, url: /guide/addons.html }
     - { title: Sensor, url: /guide/sensor.html }
     - { title: Connect a phone, url: /guide/connect-a-phone.html }
+    - { title: Appearance, url: /guide/appearance.html }
     - { title: Diagnostics, url: /guide/diagnostics.html }
 - section: Help
   pages:

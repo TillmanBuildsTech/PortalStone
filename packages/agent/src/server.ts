@@ -6,7 +6,7 @@
  * This file is only routing. The pages live in `ui/pages`, the shared chrome in `ui/shell`.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -28,6 +28,8 @@ import { renderSensor } from './ui/pages/sensor';
 import { renderAddon, decodePath } from './ui/pages/addon';
 import { renderTracked } from './ui/pages/tracked';
 import { renderConnect } from './ui/pages/connect';
+import { renderAppearance } from './ui/pages/appearance';
+import { MAX_UPLOAD, parseBackdrop, readBackdrop, removeArtImage, saveBackdrop, saveUpload } from './ui/backdrop';
 import {
   renderDashboards,
   renderDashboard,
@@ -282,6 +284,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
       lastScan: opts.lastScan(),
       dbPath: opts.dbPath,
       update: opts.update.state(),
+      backdrop: readBackdrop(store),
       path: url.pathname + (scopeQuery ? `?${scopeQuery}` : ''),
       ...resolveScope(store, url.searchParams.get('char')),
     };
@@ -1056,6 +1059,63 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           } else body = html;
           break;
         }
+        case '/appearance':
+          body = renderAppearance(ctx);
+          break;
+
+        case '/api/backdrop': {
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to choose a backdrop.</p>', { active: 'appearance' });
+            break;
+          }
+          const form = await readForm(req);
+          const raw = form.get('backdrop') ?? 'keep';
+          const dimRaw = form.get('dim');
+          const dim = dimRaw === 'strong' ? 'strong' : dimRaw === 'normal' ? 'normal' : undefined;
+          saveBackdrop(store, raw === 'keep' ? readBackdrop(store).backdrop : parseBackdrop(raw), dim);
+          redirect('/appearance');
+          return;
+        }
+
+        case '/api/backdrop/upload': {
+          const json = (code: number, value: unknown): void => {
+            res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(JSON.stringify(value));
+          };
+          if (req.method !== 'POST') return json(405, { error: 'POST an image to upload it.' });
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += (chunk as Buffer).length;
+            if (size > MAX_UPLOAD) break;
+            chunks.push(chunk as Buffer);
+          }
+          if (size > MAX_UPLOAD) return json(413, { error: `That image is over ${MAX_UPLOAD / 1024 / 1024} MB.` });
+          try {
+            const file = await saveUpload(opts.dbPath, url.searchParams.get('name') ?? 'backdrop', Buffer.concat(chunks));
+            saveBackdrop(store, { kind: 'image', file });
+            return json(200, { ok: true, file });
+          } catch (err) {
+            return json(400, { error: (err as Error).message });
+          }
+        }
+
+        case '/api/backdrop/remove': {
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to delete an image.</p>', { active: 'appearance' });
+            break;
+          }
+          const form = await readForm(req);
+          const file = form.get('file') ?? '';
+          await removeArtImage(opts.dbPath, file);
+          const current = readBackdrop(store).backdrop;
+          if (current.kind === 'image' && current.file === file) saveBackdrop(store, { kind: 'auto' });
+          redirect('/appearance');
+          return;
+        }
+
         case '/connect': {
           const lanNow = opts.lan.state();
           body = renderConnect(ctx, { lan: lanNow.enabled, addresses: lanNow.addresses, port: opts.port });
@@ -1108,9 +1168,22 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           // Your local art, served as raw bytes straight from the folder beside the database.
           if (url.pathname.startsWith('/art/')) {
             const art = resolveArt(opts.dbPath, decodeURIComponent(url.pathname.slice('/art/'.length)));
+            // Wallpapers are megabytes and every page paints one: let the browser keep it and ask
+            // only whether it changed (a replaced background.jpg keeps its name).
+            const modified = art ? await stat(art.file).then((st) => st.mtime.toUTCString()).catch(() => null) : null;
+            if (art && modified && req.headers['if-modified-since'] === modified) {
+              res.writeHead(304, { 'cache-control': 'no-cache', 'last-modified': modified });
+              res.end();
+              return;
+            }
             const bytes = art ? await readFile(art.file).catch(() => null) : null;
             if (art && bytes) {
-              res.writeHead(200, { 'content-type': art.type, 'cache-control': 'no-store' });
+              res.writeHead(200, {
+                'content-type': art.type,
+                'cache-control': 'no-cache',
+                ...(modified ? { 'last-modified': modified } : {}),
+                'x-content-type-options': 'nosniff',
+              });
               res.end(bytes);
               return;
             }
