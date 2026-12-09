@@ -5,7 +5,7 @@
  * the parser calibrated to, how far it has read, and what failed. When a number looks wrong, the
  * answer is usually on this page.
  */
-import { baseName, cards, logAnchor, metas, page, section, table } from '../shell';
+import { preReleaseToggle, baseName, cards, logAnchor, metas, page, section, table } from '../shell';
 import { ago, esc, num } from '../format';
 import type { Ctx } from '../context';
 import { itemNameConfigFromEnv, lastItemNameError } from '../../items';
@@ -13,9 +13,8 @@ import { PROVIDERS } from '../../providers';
 import { VERSION } from '../../../../core/src/version';
 
 
-/** Updates: current version, channel switch, last check, and what (if anything) is available. */
+/** Updates: current version, the pre-release choice, last check, and what (if anything) is available. */
 function updatesSection(u: NonNullable<Ctx['update']>): string {
-  const other = u.channel === 'beta' ? 'stable' : 'beta';
   const status = u.latest
     ? `<span class="pill ok">v${esc(u.latest.version)} available</span> <a href="${esc(u.latest.url)}" target="_blank" rel="noopener">release notes</a>`
     : u.checkError
@@ -25,16 +24,13 @@ function updatesSection(u: NonNullable<Ctx['update']>): string {
     'updates',
     `<ul class="plain">
        <li>installed: <b>v${esc(u.current)}</b>${u.installed ? '' : ' <span class="sub">(not a service install — download new versions from the release page)</span>'}</li>
-       <li>channel: <b>${esc(u.channel)}</b> ${u.channel === 'beta' ? '(prereleases included)' : '(stable releases only)'}</li>
+       <li>offering: <b>${u.channel === 'beta' ? 'stable releases and pre-releases' : 'stable releases only'}</b></li>
        <li>last checked: ${u.checkedAt ? ago(u.checkedAt) : 'not yet'}</li>
        <li>${status}</li>
      </ul>
      <div class="form" style="margin-top:10px">
        <form method="post" action="/api/update/check"><button type="submit" class="linkbtn">Check now</button></form>
-       <form method="post" action="/api/update/channel">
-         <input type="hidden" name="channel" value="${esc(other)}">
-         <button type="submit" class="linkbtn">Switch to ${esc(other)} channel</button>
-       </form>
+       ${preReleaseToggle(u)}
      </div>`,
     'how new builds reach this machine',
   );

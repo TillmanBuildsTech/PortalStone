@@ -81,8 +81,9 @@ banner appears under the header:
 - **beta** (default for a beta build): offers prereleases *and* stable — a beta tester still gets a newer stable.
 - **stable** (default for a stable build): offers full releases only.
 
-The channel is remembered in the database (`meta` key `update.channel`) and switched from the
-**diagnostics** page, which also shows the installed version and a "check now" button.
+The channel is the **Include pre-releases** checkbox (ticked is beta), on the update banner and on the
+**diagnostics** page, which also shows the installed version and a "check now" button. It is remembered
+in the database (`meta` key `update.channel`).
 
 ### One-click apply
 

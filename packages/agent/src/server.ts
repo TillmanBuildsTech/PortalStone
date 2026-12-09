@@ -80,6 +80,14 @@ export interface ServerOptions {
 }
 
 /** Form bodies are tiny (a path and a unit); anything bigger is not a form this app sends. */
+/** The page a form was posted from, as a path on this server. */
+function pageBehind(req: IncomingMessage, otherwise: string): string {
+  const referer = req.headers.referer ?? '';
+  if (!URL.canParse(referer)) return otherwise;
+  const from = new URL(referer);
+  return from.pathname + from.search;
+}
+
 async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -288,9 +296,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           // The banner's button is a plain form, so a browser goes back to the page it was on, where
           // the banner now shows progress (or why nothing started) and reloads when it is done.
           if (req.headers.accept?.includes('text/html')) {
-            const referer = req.headers.referer ?? '';
-            const from = URL.canParse(referer) ? new URL(referer) : null;
-            redirect(from ? from.pathname + from.search : '/');
+            redirect(pageBehind(req, '/'));
             return;
           }
           status = result.ok ? 202 : 409;
@@ -308,10 +314,10 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             break;
           }
           const form = await readForm(req);
-          const channel: Channel = form.get('channel') === 'stable' ? 'stable' : 'beta';
+          const channel: Channel = form.getAll('channel').includes('beta') ? 'beta' : 'stable';
           await opts.update.setChannel(channel);
-          res.writeHead(303, { location: '/diagnostics', 'cache-control': 'no-store' });
-          res.end();
+          // The checkbox is on the banner of every page, so go back to the one it was clicked on.
+          redirect(pageBehind(req, '/diagnostics'));
           return;
         }
 
