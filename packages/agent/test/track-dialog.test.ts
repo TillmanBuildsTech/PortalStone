@@ -8,6 +8,7 @@ import { Store } from '../src/store';
 import { quantity } from '../src/ui/format';
 import { encodePath } from '../src/ui/pages/addon';
 import { trackPreview } from '../src/ui/pages/trackDialog';
+import { compareSeriesIds } from '../src/ui/dashboardData';
 import { startTestServer, type TestServer } from './harness';
 
 /**
@@ -106,7 +107,12 @@ describe('the track dialog', () => {
     expect(metrics.map((m) => m.entity).sort()).toEqual(['Aldric', 'Morwen', 'Tsk']);
     expect(metrics.every((m) => m.unit === 'copper')).toBe(true);
     const cards = store.dashboardCards(board);
-    expect(cards.map((c) => c.metric).sort()).toEqual(metrics.map((m) => `tracked:${m.id}`).sort());
+    // one compare card holds every character's line
+    expect(cards).toHaveLength(1);
+    expect(compareSeriesIds(cards[0]!.metric)?.sort()).toEqual(metrics.map((m) => `tracked:${m.id}`).sort());
+    const html = await srv.get(`/dashboard?id=${board}`);
+    expect(html).toContain('series-legend');
+    expect(html).toContain('Gold · Morwen');
     // sampled straight away, from whichever account holds the character
     expect(store.latestSample(metrics.find((m) => m.entity === 'Morwen')!.id)?.value).toBe(3104500);
     // doing it again lands on the same series instead of duplicating them

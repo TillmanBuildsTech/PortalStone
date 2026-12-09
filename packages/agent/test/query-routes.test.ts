@@ -192,6 +192,82 @@ describe('the series catalog', () => {
   });
 });
 
+describe('compare cards', () => {
+  it('puts a query series beside a tracked value, as lines, bars and a table', async () => {
+    const q = store.queries().find((x) => x.name === 'Gold by character')!;
+    const level = store.trackedMetrics().find((m) => m.label === 'Level')!;
+    const board = store.createDashboard('Compare');
+    const series = [`query:${q.id}/Aldric`, `tracked:${level.id}`];
+    const preview = await srv.get(`/dashboard/card/preview?metric=compare&view=bar&${series.map((x) => `series=${encodeURIComponent(x)}`).join('&')}`);
+    expect(preview).toContain('Gold by character · Aldric');
+    const res = await srv.post('/dashboard/card/add', { dashboard: String(board), metric: 'compare', series, view: 'line', range: '0' });
+    expect(res.status).toBe(303);
+    const card = store.dashboardCards(board)[0]!;
+    expect(card.metric.startsWith('compare:')).toBe(true);
+    let html = await srv.get(`/dashboard?id=${board}`);
+    expect(html).toContain('series-legend');
+    expect(html).toContain('(right axis)'); // copper and a plain number: two axes
+    for (const view of ['bar', 'table']) {
+      await srv.post('/dashboard/card/update', { id: String(card.id), dashboard: String(board), metric: 'compare', series, view, range: '0' });
+      html = await srv.get(`/dashboard?id=${board}`);
+      expect(html).toContain('Gold by character · Aldric');
+      expect(html).not.toContain('does not fit');
+    }
+  });
+
+  it('refuses a pie for a compare card', async () => {
+    const q = store.queries().find((x) => x.name === 'Gold by character')!;
+    const board = store.createDashboard('Bad');
+    const res = await srv.post('/dashboard/card/add', { dashboard: String(board), metric: 'compare', series: [`query:${q.id}/Aldric`, `query:${q.id}/Tsk`], view: 'pie' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('on the simple page and the Tracked page', () => {
+  it('offers ready-made queries for a known addon and tracks one in a click', async () => {
+    let html = await srv.get(`/addon?f=${fid}`);
+    expect(html).toContain('Ready-made queries');
+    expect(html).toContain('Total gold');
+    const res = await srv.post('/query/save', {
+      f: fid,
+      name: 'Total gold',
+      expression: '$sum(BrotherBags.*.*.money)',
+      unit: 'copper',
+      display: 'line',
+      recipe: 'gold-total',
+      surfaces: 'addon',
+    });
+    expect(res.status).toBe(303);
+    const q = store.queries().find((x) => x.recipe === 'gold-total')!;
+    expect(store.latestQuerySample(q.id)?.value).toBeGreaterThan(0);
+    html = await srv.get(`/addon?f=${fid}`);
+    expect(html).toContain('Tracking ✓ open');
+    expect(html).toContain('class="query-tile"'); // pinned to this page
+    expect(html).toMatch(/1,851g/); // 18,510,400 copper shown as gold
+  });
+
+  it('opens a recipe in the editor without saving it', async () => {
+    const html = await srv.get(`/addon?f=${fid}&view=query&recipe=gold-by-character`);
+    expect(html).toContain('value="Gold by character"');
+    expect(html).toContain('name="recipe" value="gold-by-character"');
+  });
+
+  it('lists queries surfaced on the Tracked page', async () => {
+    const q = store.queries().find((x) => x.name === 'Gold by character')!;
+    store.saveQuery({ ...q, id: q.id, sourceFile: q.source_file, record: true, surfaces: ['tracked'], accounts: q.accounts, kind: q.kind });
+    const html = await srv.get('/tracked');
+    expect(html).toContain('Gold by character');
+    expect(html).toContain(`/query?id=${q.id}`);
+  });
+
+  it('links to a saved query wherever its file is', async () => {
+    const q = store.queries()[0]!;
+    const res = await fetch(`${srv.base}/query?id=${q.id}`, { redirect: 'manual' });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toContain(`view=query&q=${q.id}`);
+  });
+});
+
 describe('open a tracked value as a query', () => {
   it('writes the same path in JSONata', () => {
     const base = { global_name: 'BrotherBags', kind: 'number' };

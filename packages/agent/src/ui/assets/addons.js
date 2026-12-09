@@ -162,6 +162,74 @@
     });
   });
 
+  // ---- autocomplete: paths in this file and the helper functions ----------------------------------
+  var completions = { paths: [], helpers: [] };
+  var dataEl = document.getElementById('query-completions');
+  if (dataEl) { try { completions = JSON.parse(dataEl.textContent); } catch (e) { /* none */ } }
+  var list = document.createElement('ul');
+  list.className = 'ac';
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  area.parentNode.appendChild(list);
+  var items = [];
+  var active = 0;
+  var tokenStart = 0;
+
+  // The word being typed: a path (letters, digits, _, dots, backtick names) or a $name.
+  function currentToken() {
+    var end = area.selectionStart;
+    var before = area.value.slice(0, end);
+    var m = /(\$?[A-Za-z_][\w]*(?:\.(?:`[^`]*`|[A-Za-z_][\w]*))*\.?|\$)$/.exec(before);
+    if (!m) return null;
+    tokenStart = end - m[0].length;
+    return m[0];
+  }
+  function close() { list.hidden = true; items = []; }
+  function show() {
+    var tok = currentToken();
+    if (!tok || area.selectionStart !== area.selectionEnd) return close();
+    var lower = tok.toLowerCase();
+    if (tok.charAt(0) === '$') {
+      items = completions.helpers.filter(function (h) { return h.name.toLowerCase().indexOf(lower) === 0; })
+        .map(function (h) { return { text: h.name + '(', label: h.name, doc: h.doc }; });
+    } else {
+      items = completions.paths.filter(function (p) {
+        return p.toLowerCase().indexOf(lower) === 0 && p.length > tok.length && p.slice(tok.length).replace(/^\./, '').indexOf('.') < 0;
+      }).slice(0, 8).map(function (p) { return { text: p, label: p, doc: '' }; });
+    }
+    if (!items.length) return close();
+    active = 0;
+    render();
+  }
+  function render() {
+    list.innerHTML = items.map(function (it, i) {
+      return '<li role="option"' + (i === active ? ' class="on" aria-selected="true"' : '') + ' data-i="' + i + '"><code>' +
+        escapeHtml(it.label) + '</code>' + (it.doc ? ' <span class="sub">' + escapeHtml(it.doc) + '</span>' : '') + '</li>';
+    }).join('');
+    list.hidden = false;
+  }
+  function accept(i) {
+    var it = items[i];
+    if (!it) return;
+    var end = area.selectionStart;
+    area.value = area.value.slice(0, tokenStart) + it.text + area.value.slice(end);
+    area.selectionStart = area.selectionEnd = tokenStart + it.text.length;
+    close(); paint(); soon(); area.focus();
+  }
+  area.addEventListener('input', show);
+  area.addEventListener('blur', function () { setTimeout(close, 150); });
+  list.addEventListener('mousedown', function (e) {
+    var li = e.target.closest('li[data-i]');
+    if (li) { e.preventDefault(); accept(Number(li.getAttribute('data-i'))); }
+  });
+  area.addEventListener('keydown', function (e) {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); active = (active + 1) % items.length; render(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); active = (active - 1 + items.length) % items.length; render(); }
+    else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); accept(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  }, true);
+
   paint();
   // A saved query, or a path sent here from the Data tab, runs as soon as the page opens.
   if (area.value.trim() && out && !out.querySelector('pre.json, .notice')) run();

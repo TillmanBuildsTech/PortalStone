@@ -181,6 +181,15 @@
           w: String(size.w),
           h: String(size.h),
         });
+        // A compare card is the series ticked in the picker.
+        if (metric === 'compare') {
+          const ticked = [...form.querySelectorAll('input[name="series"]:checked')];
+          if (ticked.length === 0) {
+            preview.innerHTML = '<div class="empty">Tick two or more series to compare.</div>';
+            return;
+          }
+          for (const box of ticked) params.append('series', box.value);
+        }
         const mine = ++seq;
         try {
           const res = await fetch('/dashboard/card/preview?' + params.toString());
@@ -194,6 +203,23 @@
       }, 180);
     };
 
+    const picker = document.getElementById('compare-pick');
+    if (picker) {
+      // Ticking a series means "compare": pick that for the user, and keep the cap.
+      picker.addEventListener('change', (e) => {
+        const ticked = picker.querySelectorAll('input[name="series"]:checked');
+        if (ticked.length > 6 && e.target.checked) e.target.checked = false;
+        const metric = field('metric');
+        if (metric && ticked.length > 0 && metric.value !== 'compare') {
+          metric.value = 'compare';
+          const view = field('view');
+          if (view && !['line', 'bar', 'table'].includes(view.value)) view.value = 'line';
+        }
+        picker.toggleAttribute('data-idle', field('metric')?.value !== 'compare');
+        update();
+      });
+      field('metric')?.addEventListener('change', () => picker.toggleAttribute('data-idle', field('metric').value !== 'compare'));
+    }
     for (const name of ['metric', 'view', 'range', 'title']) {
       const el = field(name);
       if (!el) continue;

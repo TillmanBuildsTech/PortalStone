@@ -35,4 +35,4 @@ addon recorded. Item names link to Wowhead.
 - To force a snapshot without logging out, type `/psense write` and then `/reload`.
 - Empty page? Check **PortalStone Sensor** is enabled in the game's AddOns list, then `/reload`.
 
-[← Addons](addons.md) · [Connect a phone →](connect-a-phone.md)
+[← Queries](queries.md) · [Connect a phone →](connect-a-phone.md)

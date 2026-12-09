@@ -22,6 +22,10 @@ import { itemIdFromString } from '../../items';
 import { metricOwners, subjectOf, type Subject } from '../owners';
 import type { TrackedMetricRow, TrackedSampleRow } from '../../store';
 import { encodePath } from './addon';
+import { expressionFor } from '../../query/fromTracked';
+import { latestText } from './addonQuery';
+import { listSeries } from '../../series';
+import { trackUnit, formatUnit, formatUnitAxis } from '../dashboardData';
 
 /** `?who=` for the series that belong to no single character: sums, and account-wide values. */
 const SHARED = '*';
@@ -100,8 +104,9 @@ function shortLabel(m: TrackedMetricRow): string {
  */
 export function renderTracked(ctx: Ctx, query: { who?: string | null; id?: string | null } = {}): string {
   const metrics = ctx.store.trackedMetrics();
+  const surfaced = ctx.store.queries().filter((q) => (JSON.parse(q.surfaces) as string[]).includes('tracked'));
 
-  if (metrics.length === 0 && ctx.store.hiddenCharacters().length === 0) {
+  if (metrics.length === 0 && surfaced.length === 0 && ctx.store.hiddenCharacters().length === 0) {
     return page(
       'Tracked',
       `<h1>Tracked values</h1>
@@ -154,6 +159,7 @@ function pickerPage(ctx: Ctx, groups: Group[], total: number): string {
          : emptyState('Every character is hidden.', 'Unhide one below to see it again.'),
        'hide one to leave it out of every page',
      )}
+     ${queriesSection(ctx)}
      ${
        hidden.length
          ? section(
@@ -246,6 +252,7 @@ function seriesPage(ctx: Ctx, m: TrackedMetricRow, group: Group): string {
     plural(samples.length, 'sample'),
     latest ? `last flush ${when(latest.ts_ms)} (${ago(latest.ts_ms)})` : null,
     m.kind === 'set' || !latest || latest.instances <= 1 ? null : `sum of ${num(latest.instances)} values`,
+    file ? `<a href="/addon?f=${file.id}&view=query&insert=${encodeURIComponent(expressionFor(m))}" title="Start a query from this value and change it">open as query</a>` : null,
     `<form method="post" action="/untrack" style="display:inline">
        <input type="hidden" name="id" value="${m.id}">
        <input type="hidden" name="who" value="${esc(group.key)}">
@@ -540,4 +547,40 @@ function memberRow(
   const from = id === null ? undefined : details.get(id)?.source;
   const title = from ? ` title="name from ${esc(from)}"` : '';
   return `<tr><td class="l">${key}</td><td class="l mono"${title}>${esc(value)}</td><td class="l">${state}</td></tr>`;
+}
+
+/**
+ * Saved queries shown here (the "Show on the Tracked page" option): latest value and a small line.
+ * A breakdown lists its keys, minus hidden characters (the series catalog leaves those out).
+ */
+function queriesSection(ctx: Ctx): string {
+  const queries = ctx.store.queries().filter((q) => (JSON.parse(q.surfaces) as string[]).includes('tracked'));
+  if (queries.length === 0) return '';
+  const series = listSeries(ctx.store, ctx.installs);
+  const rows = queries.map((q) => {
+    const unit = trackUnit(q.unit);
+    const points = ctx.store
+      .querySamples(q.id, null, 120)
+      .filter((x) => x.value !== null)
+      .map((x) => ({ t: x.ts_ms, value: x.value! }));
+    const spark =
+      (q.kind === 'number' || q.kind === 'breakdown') && points.length > 1
+        ? lineChart(points, { width: 260, height: 64, format: (n) => formatUnit(n, unit), formatAxis: (n) => formatUnitAxis(n, unit), color: '#ffd166' })
+        : '';
+    const keys =
+      q.kind === 'breakdown'
+        ? series
+            .filter((x) => x.id.startsWith(`query:${q.id}/`))
+            .slice(0, 8)
+            .map((x) => esc(x.characterName ?? x.label))
+            .join(', ')
+        : '';
+    return `<tr>
+      <td class="l"><a href="/query?id=${q.id}">${esc(q.name)}</a> <span class="pill">${esc(q.kind)}</span>
+        <div class="sub mono">${esc(q.source_file)}</div>${keys ? `<div class="sub">${keys}</div>` : ''}</td>
+      <td>${esc(latestText(ctx.store, q))}</td>
+      <td class="spark">${spark}</td>
+    </tr>`;
+  });
+  return section('queries', table(['query', 'latest', 'history'], rows, { left: [0] }), 'your own logic, recorded at every flush');
 }

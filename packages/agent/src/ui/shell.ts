@@ -332,6 +332,16 @@ svg .pie-caption { fill: var(--ink-faint); font-size: 9px; text-transform: upper
 .dash-stat { font-size: 32px; line-height: 1.15; color: var(--ink-strong);
   font-variant-numeric: tabular-nums; margin: 12px 0 4px; }
 .dash-note { color: var(--ink-faint); font-size: 11.5px; margin-top: auto; padding-top: 8px; }
+.series-legend { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.series-legend li { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.series-legend i, i.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.series-legend .n { color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-legend .v { color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+fieldset.compare-pick { border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; max-height: 280px; overflow: auto; }
+fieldset.compare-pick[data-idle] { opacity: .6; }
+fieldset.compare-pick legend { font-size: 12px; color: var(--ink-dim); padding: 0 4px; }
+fieldset.compare-pick .addon-group { margin: 4px 0 8px; }
+fieldset.compare-pick label.check { display: block; margin: 3px 0; font-size: 13px; }
 .dash-text { font-size: 20px; line-height: 1.3; color: var(--ink-strong); margin: 12px 0 4px; overflow-wrap: anywhere; }
 .form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin: 14px 0; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -381,6 +391,21 @@ a.button { display: inline-block; padding: 8px 14px; border-radius: 6px; border:
 a.button:hover { border-color: var(--accent); text-decoration: none; }
 .explore { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; justify-content: space-between;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 18px 0 4px; }
+.query-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 16px 0 4px; }
+a.query-tile { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 14px; color: var(--ink); min-width: 0; }
+a.query-tile:hover { border-color: var(--accent); text-decoration: none; }
+a.query-tile .n { font-size: 12px; color: var(--ink-dim); }
+a.query-tile .v { font-size: 22px; color: var(--ink-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+a.query-tile .sub { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 8px 0 18px; }
+.recipe { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.recipe .n { font-weight: 600; color: var(--ink-strong); }
+.recipe code { font-size: 11.5px; color: var(--accent-bright); overflow-wrap: anywhere; background: #0f0e0b;
+  border-radius: 6px; padding: 6px 8px; }
+.recipe .actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: auto; }
+.recipe .actions form { margin: 0; }
 .kv { margin: 6px 0 0; padding: 0; list-style: none; }
 .kv li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
   border-bottom: 1px solid var(--line-soft); font-size: 13px; }

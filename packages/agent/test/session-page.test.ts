@@ -260,3 +260,16 @@ describe('session page: tracked values', () => {
     expect(html).toContain('between the end of this session and the start of the next one');
   });
 });
+
+describe('session page: saved queries', () => {
+  it('reports a number query beside tracked values, linked to the query', () => {
+    const s = store();
+    const [id] = s.replaceSessionsFrom('/logs/a.txt', 0, [snapshot(1000, 5000)], { guid: 'P-1', name: 'Dead' });
+    const q = s.saveQuery({ name: 'Quests done', sourceFile: 'Questie.lua', expression: '$count(x)', accounts: 'combine', kind: 'number', unit: 'plain', display: 'line', record: true, surfaces: [] });
+    for (const [ts, v] of [[500, 10], [6000, 14]] as const) s.recordQuerySample({ queryId: q, tsMs: ts, sourceMtimeMs: ts, value: v, result: String(v) });
+    const html = renderSession(ctxFor(s), id!)!;
+    expect(html).toContain(`href="/query?id=${q}"`);
+    expect(html).toContain('Quests done');
+    expect(html).toContain('+4');
+  });
+});

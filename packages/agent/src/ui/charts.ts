@@ -460,3 +460,138 @@ function donutPath(cx: number, cy: number, r0: number, r1: number, a0: number, a
 function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
+
+export interface MultiLine {
+  label: string;
+  color: string;
+  points: { t: number; value: number }[];
+  format: (n: number) => string;
+  formatAxis: (n: number) => string;
+  /** 0 = left axis, 1 = right axis (only when exactly two units differ) */
+  axis: 0 | 1;
+}
+
+/**
+ * Several series over one shared time axis. Series on axis 1 get their own scale on the right, so
+ * gold and a level can share a card without one flattening the other. The legend carries each
+ * series' latest value in its own unit.
+ */
+export function multiLineChart(lines: MultiLine[], opts: { width?: number; height?: number; caption?: string } = {}): string {
+  const drawn = lines.filter((l) => l.points.length > 0);
+  if (drawn.length === 0) return '<div class="empty">Nothing recorded for these series yet.</div>';
+  const W = opts.width ?? 960;
+  const H = opts.height ?? 170;
+  const tiny = W < 340;
+  const dual = drawn.some((l) => l.axis === 1);
+  const top = 12;
+  const bottom = H < 110 ? 18 : 22;
+  const left = tiny ? 44 : 70;
+  const right = dual ? (tiny ? 44 : 70) : 14;
+  const plotW = W - left - right;
+  const plotH = H - top - bottom;
+  const all = drawn.flatMap((l) => l.points);
+  const t0 = Math.min(...all.map((p) => p.t));
+  const t1 = Math.max(...all.map((p) => p.t));
+  const spanT = Math.max(t1 - t0, 1);
+  const x = (t: number): number => left + (t1 === t0 ? plotW / 2 : ((t - t0) / spanT) * plotW);
+  const scale = (axis: 0 | 1) => {
+    const vals = drawn.filter((l) => l.axis === axis).flatMap((l) => l.points.map((p) => p.value));
+    let min = Math.min(...vals);
+    let max = Math.max(...vals);
+    if (!Number.isFinite(min)) return null;
+    if (min === max) {
+      const pad = Math.abs(min || 1) * 0.1;
+      min -= pad;
+      max += pad;
+    }
+    return { min, max, y: (v: number) => top + plotH - ((v - min) / (max - min)) * plotH };
+  };
+  const scales = [scale(0), scale(1)] as const;
+  const axisOf = (axis: 0 | 1) => drawn.find((l) => l.axis === axis);
+  const grid = (plotH < 60 ? [0, 1] : [0, 0.5, 1])
+    .map((f) => {
+      const gy = top + plotH - plotH * f;
+      const l0 = scales[0] && axisOf(0);
+      const l1 = scales[1] && axisOf(1);
+      return `<line x1="${left}" y1="${gy.toFixed(1)}" x2="${W - right}" y2="${gy.toFixed(1)}" class="grid"/>${
+        l0 ? `<text x="${left - 8}" y="${(gy + 3.5).toFixed(1)}" class="axis-label" text-anchor="end">${esc(l0.formatAxis(scales[0]!.min + (scales[0]!.max - scales[0]!.min) * f))}</text>` : ''
+      }${l1 ? `<text x="${W - right + 8}" y="${(gy + 3.5).toFixed(1)}" class="axis-label">${esc(l1.formatAxis(scales[1]!.min + (scales[1]!.max - scales[1]!.min) * f))}</text>` : ''}`;
+    })
+    .join('');
+  const paths = drawn
+    .map((l) => {
+      const y = (scales[l.axis] ?? scales[0])!.y;
+      const pts = [...l.points].sort((a, b) => a.t - b.t);
+      const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+      const dots = pts
+        .map((p) => `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="${pts.length > 60 ? 1.4 : 2.4}" fill="${l.color}"><title>${esc(`${l.label}: ${l.format(p.value)}`)}</title></circle>`)
+        .join('');
+      return `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="1.8" stroke-linejoin="round"${l.axis === 1 ? ' stroke-dasharray="5 3"' : ''}/>${dots}`;
+    })
+    .join('');
+  const dateLabel = (t: number): string => {
+    const d = new Date(t);
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  };
+  const xLabels = `<text x="${left}" y="${H - 6}" class="axis-label">${esc(dateLabel(t0))}</text>${
+    t1 > t0 ? `<text x="${W - right}" y="${H - 6}" class="axis-label" text-anchor="end">${esc(dateLabel(t1))}</text>` : ''
+  }`;
+  return `<div class="chart" data-end><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'series compared')}">
+    <title>${esc(opts.caption ?? 'series compared')}</title>${grid}${paths}${xLabels}</svg></div>${seriesLegend(lines)}`;
+}
+
+/** The legend under a compare chart: colour, name, latest value in its own unit. */
+export function seriesLegend(lines: { label: string; color: string; points: { t: number; value: number }[]; format: (n: number) => string; axis?: 0 | 1 }[]): string {
+  return `<ul class="series-legend">${lines
+    .map((l) => {
+      const last = [...l.points].sort((a, b) => a.t - b.t).at(-1);
+      return `<li><i style="background:${l.color}"></i><span class="n">${esc(l.label)}${l.axis === 1 ? ' <span class="sub">(right axis)</span>' : ''}</span><span class="v">${
+        last ? esc(l.format(last.value)) : '—'
+      }</span></li>`;
+    })
+    .join('')}</ul>`;
+}
+
+export interface GroupedBar {
+  /** the group, usually a character */
+  group: string;
+  bars: { label: string; color: string; value: number; /** 0..1 height when units differ */ scaled?: number; title: string }[];
+}
+
+/**
+ * Bars side by side per group (a character), one colour per series. When the series' units differ
+ * each is drawn against its own maximum, and the tooltip carries the real value.
+ */
+export function groupedColumnChart(groups: GroupedBar[], opts: { width?: number; height?: number; caption?: string } = {}): string {
+  if (groups.length === 0) return '<div class="empty">Nothing recorded for these series yet.</div>';
+  const W = opts.width ?? 960;
+  const H = opts.height ?? 190;
+  const top = 14;
+  const bottom = 22;
+  const left = 10;
+  const right = 6;
+  const plotW = W - left - right;
+  const plotH = H - top - bottom;
+  const slot = plotW / groups.length;
+  const per = Math.max(...groups.map((g) => g.bars.length), 1);
+  const barW = Math.max(Math.min((slot * 0.8) / per, 36), 2);
+  const max = Math.max(...groups.flatMap((g) => g.bars.map((b) => b.value)), 1);
+  const out = groups
+    .map((g, gi) => {
+      const x0 = left + gi * slot + (slot - barW * g.bars.length) / 2;
+      const bars = g.bars
+        .map((b, bi) => {
+          const f = b.scaled ?? b.value / max;
+          const h = Math.max(f * plotH, b.value > 0 ? 2 : 0);
+          const x = x0 + bi * barW;
+          return `<rect x="${x.toFixed(1)}" y="${(top + plotH - h).toFixed(1)}" width="${(barW - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${b.color}" opacity="0.92"><title>${esc(b.title)}</title></rect>`;
+        })
+        .join('');
+      const label = `<text x="${(left + gi * slot + slot / 2).toFixed(1)}" y="${H - 6}" class="axis-label" text-anchor="middle">${esc(g.group.length > 16 ? `${g.group.slice(0, 15)}…` : g.group)}</text>`;
+      return `<g>${bars}${label}</g>`;
+    })
+    .join('');
+  return `<div class="chart" data-end><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'series compared')}">
+    <title>${esc(opts.caption ?? 'series compared')}</title>
+    <line x1="${left}" y1="${top + plotH}" x2="${W - right}" y2="${top + plotH}" class="baseline"/>${out}</svg></div>`;
+}
