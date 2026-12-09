@@ -20,6 +20,7 @@ import type { SessionRow, Store, TrackedMetricRow, ZoneAggregateRow } from '../s
 import type { InstallInfo } from '../discover';
 import { isCharacter } from '../characters';
 import { readSensor, SENSOR_FILE } from '../sensor';
+import { hiddenMetricIds } from './owners';
 import { compact, dateLabel, num, quantity, quantityAxis, when } from './format';
 
 /**
@@ -36,6 +37,8 @@ export interface MetricScope {
   name: string | null;
   guid: string | null;
   sensorGuids: Map<string, string | null>;
+  /** tracked series of hidden characters: their cards show nothing, as if the series were empty */
+  hiddenMetrics?: Set<number>;
 }
 
 /**
@@ -47,10 +50,11 @@ export function metricScope(
   name: string | null,
   guid: string | null,
   installs: InstallInfo[],
+  store?: Store,
 ): MetricScope {
   const sensorGuids = new Map<string, string | null>();
   if (character) for (const c of readSensor(installs).chars) sensorGuids.set(c.key, c.meta.guid);
-  return { character, name, guid, sensorGuids };
+  return { character, name, guid, sensorGuids, hiddenMetrics: store ? hiddenMetricIds(store, installs) : undefined };
 }
 
 export type MetricShape = 'time' | 'split';
@@ -453,6 +457,7 @@ function trackedPoints(
   sinceMs: number | null,
   scope?: MetricScope | null,
 ): CardPoint[] {
+  if (scope?.hiddenMetrics?.has(metric.id)) return [];
   if (scope?.character && !trackedBelongsToScope(metric, scope)) return [];
   const unit: Unit = metric.unit === 'copper' || metric.unit === 'seconds' ? metric.unit : 'plain';
   return store

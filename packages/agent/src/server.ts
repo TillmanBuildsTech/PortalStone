@@ -399,6 +399,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             status = 404;
             body = JSON.stringify({ error: 'no such dashboard' });
           } else {
+            const scope = metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs, ctx.store);
             body = JSON.stringify(
               {
                 dashboard,
@@ -410,7 +411,7 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
                     metric,
                     card.range_minutes,
                     Date.now(),
-                    metricScope(ctx.character, ctx.characterName, ctx.characterGuid, ctx.installs),
+                    scope,
                   );
                   return {
                     ...card,
@@ -973,6 +974,30 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
           res.end();
           return;
         }
+        case '/tracked/hide':
+        case '/tracked/unhide': {
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to hide or unhide a character.</p>', {
+              active: 'tracked',
+            });
+            break;
+          }
+          const form = await readForm(req);
+          const key = (form.get('key') ?? '').trim().slice(0, 200);
+          // `*` is the Tracked page's "shared and totals" group, which is no one to hide.
+          if (key && key !== '*') {
+            if (url.pathname === '/tracked/hide') store.hideCharacter(key, (form.get('name') ?? '').trim().slice(0, 80));
+            else store.unhideCharacter(key);
+          }
+          // Back to the page the button was on, and only ever a Tracked page.
+          const back = form.get('back') ?? '';
+          const location = /^\/tracked(?:\?[^\s]*)?$/.test(back) ? back : '/tracked';
+          res.writeHead(303, { location, 'cache-control': 'no-store' });
+          res.end();
+          return;
+        }
+
         case '/addon': {
           const html = renderAddon(ctx, url);
           if (html === null) {

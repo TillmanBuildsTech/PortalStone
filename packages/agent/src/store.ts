@@ -285,6 +285,15 @@ CREATE TABLE IF NOT EXISTS dashboard_card (
 
 CREATE INDEX IF NOT EXISTS idx_dashboard_card_dashboard ON dashboard_card (dashboard_id, position);
 
+-- Characters the user hid. Hiding is a view setting, never a delete: every page and total leaves
+-- the character out, and unhiding brings everything back as it was. key is the roster key (see
+-- keyOf), or addon:<name> for a character only an addon knows; name is what the Hidden list shows.
+CREATE TABLE IF NOT EXISTS hidden_character (
+  key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  hidden_ms INTEGER NOT NULL
+);
+
 -- Item names, once known, never fetched again. Ids are always the fallback, so a slow or partial
 -- name source degrades the display and nothing else.
 CREATE TABLE IF NOT EXISTS item_name (
@@ -616,6 +625,22 @@ export function whoIs(alias = ''): string {
 }
 
 /**
+ * The roster key of a row: {@link whoIs}, with the same `'unknown'` fallback {@link Store.characters}
+ * gives a session that never named its character. Hiding filters on this, so a row with no character
+ * at all is compared as `'unknown'` instead of a NULL that no `NOT IN` would ever let through.
+ */
+export function keyOf(alias = ''): string {
+  return `COALESCE(${alias}character_guid, NULLIF(${alias}character_name, ''), 'unknown')`;
+}
+
+/** A character the user hid, with the name the Hidden list shows. */
+export interface HiddenCharacterRow {
+  key: string;
+  name: string;
+  hidden_ms: number;
+}
+
+/**
  * The run kinds the Runs page is about: instanced content you choose to enter and can compare like
  * with like. Everything else a `zone_segment` records — open-world zones, cities — is scenery that
  * belongs to a session, not a run worth a row of its own.
@@ -636,6 +661,8 @@ export function accountOf(sourceFile: string | null): string {
 export class Store {
   readonly db: DatabaseSync;
   readonly path: string;
+  /** the hidden keys, read once and dropped on every change: nearly every query consults it */
+  private hiddenCache: Set<string> | null = null;
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true });
@@ -1157,9 +1184,63 @@ export class Store {
     return ids;
   }
 
-  listSessions(limit = 60, character: string | null = null): SessionRow[] {
-    const where = character ? `WHERE ${whoIs('s.')} = ?` : '';
-    const args = character ? [character, limit] : [limit];
+  /* ---------------------------------------------------------------------------------------------
+   * Hidden characters. A hidden character is left out of every list and total that is not about one
+   * session or one run: the roster, sessions, runs, PvP, people, dashboards. Nothing is deleted, and
+   * a link straight to one of their sessions still opens it.
+   * ------------------------------------------------------------------------------------------- */
+
+  hiddenCharacters(): HiddenCharacterRow[] {
+    return this.db
+      .prepare('SELECT key, name, hidden_ms FROM hidden_character ORDER BY name COLLATE NOCASE')
+      .all() as unknown as HiddenCharacterRow[];
+  }
+
+  hiddenKeys(): Set<string> {
+    this.hiddenCache ??= new Set(this.hiddenCharacters().map((r) => r.key));
+    return this.hiddenCache;
+  }
+
+  isHidden(key: string): boolean {
+    return this.hiddenKeys().has(key);
+  }
+
+  hideCharacter(key: string, name: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO hidden_character (key, name, hidden_ms) VALUES (?,?,?)
+         ON CONFLICT(key) DO UPDATE SET name = excluded.name`,
+      )
+      .run(key, name || key, Date.now());
+    this.hiddenCache = null;
+  }
+
+  unhideCharacter(key: string): void {
+    this.db.prepare('DELETE FROM hidden_character WHERE key = ?').run(key);
+    this.hiddenCache = null;
+  }
+
+  /**
+   * The character filter every scoped query shares: one character when one is chosen, otherwise
+   * everyone who is not hidden. Null when there is nothing to filter.
+   */
+  private scope(character: string | null, alias = ''): { sql: string; args: string[] } | null {
+    if (character) return { sql: `${whoIs(alias)} = ?`, args: [character] };
+    const hidden = [...this.hiddenKeys()];
+    if (hidden.length === 0) return null;
+    return { sql: `${keyOf(alias)} NOT IN (${hidden.map(() => '?').join(',')})`, args: hidden };
+  }
+
+  /** `scope` as a whole WHERE clause (or nothing), with its arguments. */
+  private where(character: string | null, alias = ''): { sql: string; args: string[] } {
+    const s = this.scope(character, alias);
+    return s ? { sql: `WHERE ${s.sql}`, args: s.args } : { sql: '', args: [] };
+  }
+
+  listSessions(limit = 60, character: string | null = null, opts: { includeHidden?: boolean } = {}): SessionRow[] {
+    const w = opts.includeHidden && !character ? { sql: '', args: [] } : this.where(character, 's.');
+    const where = w.sql;
+    const args = [...w.args, limit];
     return this.db
       .prepare(
         `SELECT s.*,
@@ -1178,8 +1259,8 @@ export class Store {
    * anything that adds sessions up has to name which character it added. This is the roster that
    * choice is made from.
    */
-  characters(): CharacterRow[] {
-    return this.db
+  characters(opts: { includeHidden?: boolean } = {}): CharacterRow[] {
+    const rows = this.db
       .prepare(
         `SELECT COALESCE(character_guid, NULLIF(character_name, ''), 'unknown') AS key,
                 COALESCE(MAX(NULLIF(character_name, '')), 'unknown') AS name,
@@ -1198,12 +1279,14 @@ export class Store {
          ORDER BY last_ms DESC`,
       )
       .all() as unknown as CharacterRow[];
+    if (opts.includeHidden) return rows;
+    const hidden = this.hiddenKeys();
+    return hidden.size ? rows.filter((r) => !hidden.has(r.key)) : rows;
   }
 
   /** Headline PvP numbers, optionally for one character. */
   pvpSummary(character: string | null = null): PvpSummary {
-    const where = character ? `WHERE ${whoIs()} = ?` : '';
-    const args = character ? [character] : [];
+    const { sql: where, args } = this.where(character);
     const row = this.db
       .prepare(
         `SELECT COALESCE(SUM(direction = 'kill'), 0) AS kills,
@@ -1235,9 +1318,10 @@ export class Store {
   pvpOpponents(direction: 'kill' | 'death', character: string | null = null, limit = 100): PvpOpponentRow[] {
     const clauses = ['direction = ?'];
     const args: (string | number)[] = [direction];
-    if (character) {
-      clauses.push(`${whoIs()} = ?`);
-      args.push(character);
+    const scope = this.scope(character);
+    if (scope) {
+      clauses.push(scope.sql);
+      args.push(...scope.args);
     }
     args.push(limit);
     return this.db
@@ -1262,8 +1346,9 @@ export class Store {
 
   /** The events themselves, newest first: the timeline behind the tables. */
   pvpEvents(character: string | null = null, limit = 200): PvpEventRow[] {
-    const where = character ? `WHERE ${whoIs()} = ?` : '';
-    const args = character ? [character, limit] : [limit];
+    const w = this.where(character);
+    const where = w.sql;
+    const args = [...w.args, limit];
     return this.db
       .prepare(`SELECT * FROM pvp_event ${where} ORDER BY ts_ms DESC LIMIT ?`)
       .all(...args) as unknown as PvpEventRow[];
@@ -1297,8 +1382,9 @@ export class Store {
    * playing with rise to the top — which is the whole point of the page.
    */
   companions(character: string | null = null, limit = 200): CompanionRow[] {
-    const where = character ? `WHERE ${whoIs('c.')} = ?` : '';
-    const args = character ? [character, limit] : [limit];
+    const w = this.where(character, 'c.');
+    const where = w.sql;
+    const args = [...w.args, limit];
     return this.db
       .prepare(
         `SELECT ${Store.COMPANION_AGG}
@@ -1313,8 +1399,7 @@ export class Store {
 
   /** Headline numbers for the People page. */
   companionSummary(character: string | null = null): CompanionSummary {
-    const where = character ? `WHERE ${whoIs('c.')} = ?` : '';
-    const args = character ? [character] : [];
+    const { sql: where, args } = this.where(character, 'c.');
     return this.db
       .prepare(
         `SELECT COUNT(DISTINCT guid) AS people,
@@ -1330,9 +1415,10 @@ export class Store {
   companion(guid: string, character: string | null = null): CompanionRow | undefined {
     const clauses = ['c.guid = ?'];
     const args: (string | number)[] = [guid];
-    if (character) {
-      clauses.push(`${whoIs('c.')} = ?`);
-      args.push(character);
+    const scope = this.scope(character, 'c.');
+    if (scope) {
+      clauses.push(scope.sql);
+      args.push(...scope.args);
     }
     return this.db
       .prepare(
@@ -1348,9 +1434,10 @@ export class Store {
   companionSessions(guid: string, character: string | null = null, limit = 200): CompanionSessionRow[] {
     const clauses = ['c.guid = ?'];
     const args: (string | number)[] = [guid];
-    if (character) {
-      clauses.push(`${whoIs('c.')} = ?`);
-      args.push(character);
+    const scope = this.scope(character, 'c.');
+    if (scope) {
+      clauses.push(scope.sql);
+      args.push(...scope.args);
     }
     args.push(limit);
     return this.db
@@ -1466,8 +1553,9 @@ export class Store {
    * would otherwise become the "median" you are measured against.
    */
   runsForZone(zoneName: string, limit = 200, character: string | null = null): SegmentRow[] {
-    const where = character ? `zone_name = ? AND ${whoIs()} = ?` : 'zone_name = ?';
-    const args = character ? [zoneName, character, limit] : [zoneName, limit];
+    const scope = this.scope(character);
+    const where = scope ? `zone_name = ? AND ${scope.sql}` : 'zone_name = ?';
+    const args = [zoneName, ...(scope?.args ?? []), limit];
     return this.db
       .prepare(`SELECT * FROM zone_segment WHERE ${where} ORDER BY start_ms DESC LIMIT ?`)
       .all(...args) as unknown as SegmentRow[];
@@ -1569,8 +1657,9 @@ export class Store {
 
   /** Recent runs across all sessions, newest first. Instances first in the UI's eyes. */
   recentRuns(limit = 60, character: string | null = null): SegmentRow[] {
-    const where = character ? `WHERE ${whoIs()} = ?` : '';
-    const args = character ? [character, limit] : [limit];
+    const w = this.where(character);
+    const where = w.sql;
+    const args = [...w.args, limit];
     return this.db
       .prepare(`SELECT * FROM zone_segment ${where} ORDER BY start_ms DESC LIMIT ?`)
       .all(...args) as unknown as SegmentRow[];
@@ -1589,9 +1678,10 @@ export class Store {
     const placeholders = RUN_KINDS.map(() => '?').join(',');
     const clauses = [`kind IN (${placeholders})`];
     const args: (string | number)[] = [...RUN_KINDS];
-    if (character) {
-      clauses.push(`${whoIs()} = ?`);
-      args.push(character);
+    const scope = this.scope(character);
+    if (scope) {
+      clauses.push(scope.sql);
+      args.push(...scope.args);
     }
     args.push(limit);
     return this.db
@@ -1899,9 +1989,10 @@ export class Store {
       clauses.push('start_ms >= ?');
       args.push(sinceMs);
     }
-    if (character) {
-      clauses.push(`${whoIs()} = ?`);
-      args.push(character);
+    const scope = this.scope(character);
+    if (scope) {
+      clauses.push(scope.sql);
+      args.push(...scope.args);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     return this.db
@@ -2012,7 +2103,7 @@ export class Store {
   }
 
   totals(character: string | null = null): Totals {
-    const where = character ? `WHERE ${whoIs()} = ?` : '';
+    const { sql: where, args } = this.where(character);
     return this.db
       .prepare(
         `SELECT COUNT(*) AS sessions,
@@ -2027,7 +2118,7 @@ export class Store {
                 MAX(end_ms) AS lastMs
            FROM session ${where}`,
       )
-      .get(...(character ? [character] : [])) as unknown as Totals;
+      .get(...args) as unknown as Totals;
   }
 }
 

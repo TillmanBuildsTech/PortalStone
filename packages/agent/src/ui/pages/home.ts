@@ -15,6 +15,7 @@ import { dateLabel, dur, esc, num, quantity, when } from '../format';
 import type { Ctx } from '../context';
 import { isCharacter } from '../../characters';
 import { readSensor, SENSOR_FILE } from '../../sensor';
+import { visibleTrackedMetrics } from '../owners';
 
 /**
  * Which tracked values belong on this page.
@@ -32,8 +33,7 @@ function trackedCards(ctx: Ctx, character: string | null): { k: string; v: strin
   const sensorGuids = new Map(
     character ? readSensor(ctx.installs).chars.map((c) => [c.key, c.meta.guid] as const) : [],
   );
-  return ctx.store
-    .trackedMetrics()
+  return visibleTrackedMetrics(ctx.store, ctx.installs)
     .filter(
       (m) =>
         !character ||

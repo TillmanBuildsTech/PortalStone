@@ -19,8 +19,7 @@ import { isTable } from '../../../../core/src/savedvars/lua';
 import { collectValues, entityOptions, pinEntity } from '../../../../core/src/savedvars/shape';
 import { diffMembers, parseMembers, parsePath, toNumber, type Member } from '../../tracking';
 import { itemIdFromString } from '../../items';
-import { isCharacter, normalizedCharacter, sameCharacter } from '../../characters';
-import { readSensor, SENSOR_FILE } from '../../sensor';
+import { metricOwners, subjectOf, type Subject } from '../owners';
 import type { TrackedMetricRow, TrackedSampleRow } from '../../store';
 import { encodePath } from './addon';
 
@@ -28,10 +27,12 @@ import { encodePath } from './addon';
 const SHARED = '*';
 
 interface Group {
-  /** what `?who=` carries */
+  /** what `?who=` carries, and what hiding the character stores */
   key: string;
   name: string;
   metrics: TrackedMetricRow[];
+  /** hidden from every page; listed under Hidden here so it can be brought back */
+  hidden: boolean;
 }
 
 /**
@@ -40,31 +41,49 @@ interface Group {
  * under the addon's name for them.
  */
 function groupByCharacter(ctx: Ctx, metrics: TrackedMetricRow[]): Group[] {
-  const roster = ctx.store.characters();
-  const names = roster.map((c) => c.name);
-  const sensorGuids = new Map(readSensor(ctx.installs).chars.map((c) => [c.key, c.meta.guid] as const));
+  const hidden = ctx.store.hiddenKeys();
+  const roster = ctx.store.characters({ includeHidden: true });
+  const ownerOf = metricOwners(ctx.store, ctx.installs);
   const groups = new Map<string, Group>(
-    roster.map((c) => [c.key, { key: c.key, name: c.name, metrics: [] }]),
+    roster.map((c) => [c.key, { key: c.key, name: c.name, metrics: [], hidden: hidden.has(c.key) }]),
   );
-  const shared: Group = { key: SHARED, name: 'Shared and totals', metrics: [] };
+  const shared: Group = { key: SHARED, name: 'Shared and totals', metrics: [], hidden: false };
 
   for (const m of metrics) {
-    const name = m.entity ?? subjectOf(m, parsePath(m.path), names)?.name;
-    if (!name) {
+    const owner = ownerOf(m);
+    if (!owner) {
       shared.metrics.push(m);
       continue;
     }
-    // The sensor's name for a character and the log's can differ outright, so its guid decides.
-    const guid = m.addon_file === SENSOR_FILE ? (sensorGuids.get(name) ?? null) : null;
-    const seen = roster.find((c) => isCharacter(c, { name, guid }));
-    const key = seen?.key ?? `addon:${normalizedCharacter(name)}`;
-    const group = groups.get(key) ?? { key, name, metrics: [] };
+    const group = groups.get(owner.key) ?? { key: owner.key, name: owner.name, metrics: [], hidden: hidden.has(owner.key) };
     group.metrics.push(m);
-    groups.set(key, group);
+    groups.set(owner.key, group);
+  }
+
+  // A character hidden with nothing tracked (or one only an addon knew, since untracked) still has
+  // to be listed, or there would be no way to bring it back.
+  for (const h of ctx.store.hiddenCharacters()) {
+    if (!groups.has(h.key)) groups.set(h.key, { key: h.key, name: h.name, metrics: [], hidden: true });
   }
 
   // `unknown` is the logs' placeholder for sessions with no character, not someone to pick.
-  return [...groups.values(), shared].filter((g) => g.metrics.length > 0 || (g !== shared && g.key !== 'unknown'));
+  return [...groups.values(), shared].filter(
+    (g) => g.metrics.length > 0 || g.hidden || (g !== shared && g.key !== 'unknown'),
+  );
+}
+
+/** The hide / unhide button for a character, posting back to the page it sits on. */
+function hideForm(g: Group, back: string): string {
+  return `<form method="post" action="${g.hidden ? '/tracked/unhide' : '/tracked/hide'}" style="display:inline">
+    <input type="hidden" name="key" value="${esc(g.key)}">
+    <input type="hidden" name="name" value="${esc(g.name)}">
+    <input type="hidden" name="back" value="${esc(back)}">
+    <button type="submit" class="linkbtn" title="${
+      g.hidden
+        ? 'Show this character on every page again.'
+        : 'Leave this character out of every page, list, chart and total. Nothing is deleted.'
+    }">${g.hidden ? 'Unhide' : 'Hide'}</button>
+  </form>`;
 }
 
 const groupHref = (g: Group): string => `/tracked?who=${encodeURIComponent(g.key)}`;
@@ -82,7 +101,7 @@ function shortLabel(m: TrackedMetricRow): string {
 export function renderTracked(ctx: Ctx, query: { who?: string | null; id?: string | null } = {}): string {
   const metrics = ctx.store.trackedMetrics();
 
-  if (metrics.length === 0) {
+  if (metrics.length === 0 && ctx.store.hiddenCharacters().length === 0) {
     return page(
       'Tracked',
       `<h1>Tracked values</h1>
@@ -108,19 +127,42 @@ export function renderTracked(ctx: Ctx, query: { who?: string | null; id?: strin
 }
 
 function pickerPage(ctx: Ctx, groups: Group[], total: number): string {
-  const rows = groups.map((g) => {
+  const row = (g: Group): string => {
     const last = Math.max(0, ...g.metrics.map((m) => ctx.store.latestSample(m.id)?.ts_ms ?? 0));
     return `<tr>
       <td class="l"><a href="${esc(groupHref(g))}">${esc(g.name)}</a></td>
       <td>${num(g.metrics.length)}</td>
       <td>${last ? ago(last) : '—'}</td>
+      <td>${g.key === SHARED ? '' : hideForm(g, '/tracked')}</td>
     </tr>`;
-  });
+  };
+  const shown = groups.filter((g) => !g.hidden);
+  const hidden = groups.filter((g) => g.hidden);
+  const headers = ['character', 'tracked', 'last flush', ''];
   return page(
     'Tracked',
     `<h1>Tracked values</h1>
-     ${metas([plural(total, 'property', 'properties'), `<a href="/addons">add another</a>`])}
-     ${section('pick a character', table(['character', 'tracked', 'last flush'], rows, { dense: true }))}`,
+     ${metas([
+       plural(total, 'property', 'properties'),
+       hidden.length ? `${num(hidden.length)} hidden` : null,
+       `<a href="/addons">add another</a>`,
+     ])}
+     ${section(
+       'pick a character',
+       shown.length
+         ? table(headers, shown.map(row), { dense: true })
+         : emptyState('Every character is hidden.', 'Unhide one below to see it again.'),
+       'hide one to leave it out of every page',
+     )}
+     ${
+       hidden.length
+         ? section(
+             'hidden',
+             table(headers, hidden.map(row), { dense: true }),
+             'left out of sessions, runs, PvP, people, dashboards and totals · nothing is deleted',
+           )
+         : ''
+     }`,
     { active: 'tracked', refresh: 60, ctx },
   );
 }
@@ -157,8 +199,18 @@ function characterPage(ctx: Ctx, group: Group): string {
   return page(
     `Tracked · ${group.name}`,
     `<div class="crumbs"><a href="/tracked">Tracked</a><span>/</span><span>${esc(group.name)}</span></div>
-     <h1>${esc(group.name)}</h1>
-     ${metas([plural(group.metrics.length, 'property', 'properties'), `<a href="/addons">add another</a>`])}
+     <h1>${esc(group.name)}${group.hidden ? ' <span class="pill">hidden</span>' : ''}</h1>
+     ${metas([
+       plural(group.metrics.length, 'property', 'properties'),
+       `<a href="/addons">add another</a>`,
+       group.key === SHARED ? null : hideForm(group, groupHref(group)),
+     ])}
+     ${
+       group.hidden
+         ? `<div class="notice">${esc(group.name)} is hidden: left out of every other page, list, chart and total.
+            Nothing is deleted, and <b>Unhide</b> brings it all back.</div>`
+         : ''
+     }
      ${section('tracked', body, rows.length ? 'pick one for its chart and history' : undefined)}`,
     { active: 'tracked', refresh: 60, ctx },
   );
@@ -181,7 +233,7 @@ function seriesPage(ctx: Ctx, m: TrackedMetricRow, group: Group): string {
 
   // A series about one character says whose it is; an unpinned one says it is a sum, because the
   // sum of two characters' money is a number neither of them can spend.
-  const subject = subjectOf(m, segments, store.characters().map((c) => c.name));
+  const subject = subjectOf(m, segments, store.characters({ includeHidden: true }).map((c) => c.name));
   const who = subject
     ? `<span class="pill sel">${esc(subject.name)}</span>`
     : segments.includes('*')
@@ -228,23 +280,6 @@ function seriesPage(ctx: Ctx, m: TrackedMetricRow, group: Group): string {
      </div>`,
     { active: 'tracked', refresh: 60, ctx },
   );
-}
-
-interface Subject {
-  name: string;
-  /** the path without the global's name, with the character's step turned into a wildcard */
-  path: string[];
-}
-
-/**
- * The one character a series is about: chosen when it was tracked, or written into its path (tracking
- * `forever["Some Name"].level` straight from the addon page does that).
- */
-function subjectOf(m: TrackedMetricRow, segments: string[], characters: string[]): Subject | null {
-  const rel = segments[0] === m.global_name ? segments.slice(1) : segments;
-  if (m.entity) return rel.includes('*') ? { name: m.entity, path: rel } : null;
-  const at = rel.findIndex((step) => characters.some((c) => sameCharacter(step, c)));
-  return at < 0 ? null : { name: rel[at]!, path: rel.map((step, i) => (i === at ? '*' : step)) };
 }
 
 /**
