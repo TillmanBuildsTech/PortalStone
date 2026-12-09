@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="84" viewBox="0 0 340 84" fill="none" role="img" aria-label="Download the PortalStone addon">
+<defs>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7b4"/><stop offset=".6" stop-color="#d1b06a"/><stop offset="1" stop-color="#a9823f"/></linearGradient>
+<radialGradient id="void" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#f4eaff"/><stop offset=".22" stop-color="#c79bff"/><stop offset=".6" stop-color="#5b3c9e"/><stop offset="1" stop-color="#1b1233"/></radialGradient>
+<linearGradient id="stone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3322"/><stop offset="1" stop-color="#14120c"/></linearGradient>
+<radialGradient id="glow" cx=".13" cy=".5" r=".5"><stop offset="0" stop-color="#8a5ce0" stop-opacity=".45"/><stop offset="1" stop-color="#8a5ce0" stop-opacity="0"/></radialGradient>
+</defs>
+<path d="M16 2H324L338 16V68L324 82H16L2 68V16Z" fill="url(#stone)" stroke="url(#gold)" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M16 2H324L338 16V68L324 82H16L2 68V16Z" fill="url(#glow)"/>
+<path d="M19 8H321L332 19V65L321 76H19L8 65V19Z" stroke="url(#gold)" stroke-opacity=".35"/>
+<g transform="translate(18 12) scale(.94)">
+<path d="M32 3.5L55.5 16.5V47.5L32 60.5L8.5 47.5V16.5Z" fill="url(#stone)" stroke="url(#gold)" stroke-width="2.4" stroke-linejoin="round"/>
+<g stroke="url(#gold)" stroke-opacity=".6"><path d="M32 3.5V15M32 60.5V49M8.5 16.5l15 8M55.5 16.5l-15 8M8.5 47.5l15-8M55.5 47.5l-15-8"/></g>
+<ellipse cx="32" cy="32" rx="10.5" ry="17" fill="url(#void)" stroke="url(#gold)" stroke-width="2"/>
+<ellipse cx="32" cy="32" rx="4.6" ry="10.5" stroke="#f4eaff" stroke-opacity=".7" stroke-width="1.2"/>
+<circle cx="32" cy="32" r="2" fill="#fff8e6"/>
+</g>
+<g font-family="Cinzel, 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif">
+<text x="90" y="42" font-size="20" font-weight="bold" fill="url(#gold)" textLength="202" lengthAdjust="spacingAndGlyphs">Download the addon</text>
+<text x="90" y="63" font-size="14" fill="#cbbfa0">In-game sensor (zip)</text>
+</g>
+<path d="M317 32v17m-6-6l6 6 6-6M310 55h14" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
