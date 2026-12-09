@@ -40,6 +40,14 @@
       grid.column(narrow ? 1 : 12, narrow ? 'list' : 'none');
       grid.setStatic(narrow);
       document.body.classList.toggle('dash-stacked', narrow);
+      // Each card was drawn for its desktop width. Squeezed onto a phone, a 12-column chart kept
+      // its 1,000 px drawing and its text shrank to ~5 px, so redraw every card for the width it
+      // has now, and for its saved width again when the grid widens. (Deferred: rerender is
+      // defined below, and fit() first runs before that line.)
+      setTimeout(() => {
+        const cols = narrow ? Math.max(3, Math.round(gridEl.clientWidth / 87)) : 0;
+        gridEl.querySelectorAll('.grid-stack-item').forEach((el) => rerender(el, cols || undefined));
+      }, 0);
     };
     fit();
     if (window.ResizeObserver) new ResizeObserver(fit).observe(gridEl);
@@ -113,12 +121,12 @@
       if (pill && view) pill.textContent = view;
     };
 
-    const rerender = async (el) => {
+    const rerender = async (el, wide) => {
       const content = el && el.querySelector('.grid-stack-item-content');
       if (!content) return;
       const id = Number(el.getAttribute('gs-id'));
       const node = el.gridstackNode || {};
-      const w = Number(node.w || el.getAttribute('gs-w') || 0);
+      const w = Number(wide || node.w || el.getAttribute('gs-w') || 0);
       const h = Number(node.h || el.getAttribute('gs-h') || 0);
       if (!Number.isInteger(id) || id <= 0 || !w || !h) return;
       try {

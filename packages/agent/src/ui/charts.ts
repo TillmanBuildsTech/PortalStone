@@ -100,7 +100,7 @@ export function columnChart(data: ColumnDatum[], opts: ColumnOptions = {}): stri
     })
     .join('');
 
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'chart')}">
+  return `<div class="chart" data-end><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'chart')}">
     <title>${esc(opts.caption ?? 'chart')}</title>${grid.join('')}
     <line x1="${left}" y1="${top + plotH}" x2="${W - right}" y2="${top + plotH}" class="baseline"/>
     ${bars}</svg></div>`;
@@ -293,7 +293,7 @@ export function lineChart(points: { t: number; value: number }[], opts: LineOpti
   const xLabels = `<text x="${left}" y="${H - 6}" class="axis-label">${esc(dateLabel(t0))}</text>
     ${points.length > 1 ? `<text x="${W - right}" y="${H - 6}" class="axis-label" text-anchor="end">${esc(dateLabel(t1))}</text>` : ''}`;
 
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'tracked value over time')}">
+  return `<div class="chart" data-end><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.caption ?? 'tracked value over time')}">
     <title>${esc(opts.caption ?? 'tracked value over time')}</title>
     ${grid.join('')}
     <path d="${area}" fill="${color}" opacity="0.08"/>
