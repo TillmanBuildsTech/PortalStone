@@ -11,6 +11,8 @@ Your data stays on your computer: no account, no upload.
 
 PortalStone is in beta.
 
+<img width="1080" height="1080" alt="portalstone-app-1080x1080" src="https://github.com/user-attachments/assets/aba6c77a-5f20-455f-a284-77a58fccdbc1" />
+
 ## What you get
 
 | Page | What it shows |
