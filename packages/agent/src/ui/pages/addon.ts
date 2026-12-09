@@ -27,6 +27,8 @@ import { cards, emptyState, metas, page, section, table } from '../shell';
 import { ago, esc, num, size } from '../format';
 import type { Ctx } from '../context';
 import { renderAddons } from './addons';
+import { renderData, renderSource } from './addonData';
+import { renderQuery } from './addonQuery';
 
 const MAX_CHILD_ROWS = 200;
 const MAX_SEARCH_ROWS = 120;
@@ -53,6 +55,10 @@ export function renderAddon(ctx: Ctx, url: URL): string | null {
     if (q) return renderCrossSearch(ctx, q);
     return renderAddons(ctx);
   }
+  const view = url.searchParams.get('view');
+  if (view === 'data') return renderData(ctx, url);
+  if (view === 'source') return renderSource(ctx, url);
+  if (view === 'query') return renderQuery(ctx, url);
   const file = listAddons(ctx.installs).find((f) => f.id === id);
   if (!file) return null;
   const read = readAddon(file);
@@ -84,11 +90,16 @@ export function renderAddon(ctx: Ctx, url: URL): string | null {
     );
   }
 
+  // The way into the advanced view: always here, never behind a setting.
+  const explore = `<div class="explore">
+      <div class="sub">Want more than the suggestions? See everything this addon saved and write your own logic.</div>
+      <a class="button" href="/addon?f=${id}&view=data">Explore data and write queries →</a>
+    </div>`;
   const body = q
     ? head + searchWithin(read, q, id)
     : path.length > 0
       ? head + nodeView(read, id, path)
-      : head + overview(read, id);
+      : head + explore + overview(read, id);
 
   return page(globals, body, { active: 'addons', ctx });
 }

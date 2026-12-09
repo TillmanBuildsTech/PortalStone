@@ -42,6 +42,7 @@ import {
 import { DEFAULT_SIZE, cardData, createExampleDashboard, findMetric, isCardView, metricScope, trackUnit, viewFits } from './ui/dashboardData';
 import { sampleTracked } from './tracking';
 import { renderTrackDialog, trackPreview } from './ui/pages/trackDialog';
+import { renderDataNode } from './ui/pages/addonData';
 import { listAddons, readAddon } from './addons';
 import { collectValues, entityOptions, pinEntity } from '../../core/src/savedvars/shape';
 import { isTable } from '../../core/src/savedvars/lua';
@@ -194,6 +195,14 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   '/assets/dashboard.js': {
     file: shippedAsset('dashboard.js') ?? fileURLToPath(new URL('./ui/assets/dashboard.js', import.meta.url)),
     type: 'text/javascript; charset=utf-8',
+  },
+  '/assets/addons.js': {
+    file: shippedAsset('addons.js') ?? fileURLToPath(new URL('./ui/assets/addons.js', import.meta.url)),
+    type: 'text/javascript; charset=utf-8',
+  },
+  '/assets/addons.css': {
+    file: shippedAsset('addons.css') ?? fileURLToPath(new URL('./ui/assets/addons.css', import.meta.url)),
+    type: 'text/css; charset=utf-8',
   },
   '/assets/dashboard.css': {
     file: shippedAsset('dashboard.css') ?? fileURLToPath(new URL('./ui/assets/dashboard.css', import.meta.url)),
@@ -941,6 +950,15 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
         case '/tracked':
           body = renderTracked(ctx, { who: url.searchParams.get('who'), id: url.searchParams.get('id') });
           break;
+
+        case '/addon/data/node': {
+          const html = renderDataNode(ctx, url);
+          if (html === null) {
+            status = 404;
+            body = '<p class="sub">That part of the file is gone. Reload the page.</p>';
+          } else body = html;
+          break;
+        }
 
         case '/track/new': {
           const html = renderTrackDialog(ctx, url);

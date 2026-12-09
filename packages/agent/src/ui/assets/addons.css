@@ -1,0 +1,47 @@
+/* The addon advanced view: tabs, the data tree, the Lua source pager, and the query editor. */
+.adv-tabs { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--line); margin: 16px 0 14px; }
+.adv-tabs .tabs { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+.adv-tabs .adv-label { font-size: 11px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .08em; padding-right: 10px; }
+.adv-tabs .tabs a { padding: 10px 14px; color: var(--ink-dim); border-bottom: 2px solid transparent; }
+.adv-tabs .tabs a.on { color: var(--accent-bright); border-bottom-color: var(--accent); font-weight: 600; }
+.adv-tabs .acct { margin: 0; font-size: 12px; color: var(--ink-dim); }
+.adv-tabs .back { font-size: 13px; padding: 8px 0; }
+
+.focus { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.qbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.qbar code { background: #0f0e0b; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--accent-bright);
+  overflow-wrap: anywhere; }
+
+.explorer { background: #0f0e0b; border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 0; overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.explorer ul.tree, ul.tree { list-style: none; margin: 0; padding: 0 0 0 18px; }
+.explorer > ul.tree { padding-left: 8px; }
+ul.tree li { margin: 0; }
+ul.tree details > summary { list-style: none; cursor: pointer; }
+ul.tree details > summary::-webkit-details-marker { display: none; }
+ul.tree details > summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--ink-dim); }
+ul.tree details[open] > summary::before { content: "▾"; }
+ul.tree .node { display: flex; gap: 10px; align-items: baseline; padding: 3px 10px 3px 4px; border-radius: 4px; min-width: 0; }
+ul.tree .node.leaf { padding-left: 18px; }
+ul.tree .node:hover, ul.tree .node:focus-within { background: #1c190f; }
+ul.tree .k { color: var(--ink); white-space: nowrap; }
+ul.tree .ty { font-family: var(--font-body); font-size: 10.5px; color: var(--ink-dim); border: 1px solid var(--line);
+  border-radius: 4px; padding: 0 5px; }
+ul.tree .v { color: #9fd2a6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+ul.tree .v.dim { color: var(--ink-dim); }
+ul.tree .qlink, ul.tree .src, ul.tree .qcopy { font-family: var(--font-body); font-size: 11.5px; margin-left: auto; opacity: .0; }
+ul.tree .qcopy { margin-left: 0; }
+ul.tree .node:hover .qlink, ul.tree .node:hover .src, ul.tree .node:hover .qcopy,
+ul.tree .node:focus-within .qlink, ul.tree .node:focus-within .qcopy { opacity: 1; }
+ul.tree .lazy { display: inline-block; padding: 3px 0 3px 22px; font-family: var(--font-body); font-size: 12px; }
+ul.tree li.more { padding: 6px 0 6px 18px; font-family: var(--font-body); font-size: 12px; }
+@media (hover: none) { ul.tree .qlink, ul.tree .qcopy { opacity: 1; } }
+
+.pager { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 8px 0; font-size: 13px; }
+.source { background: #0f0e0b; border: 1px solid var(--line-soft); border-radius: 8px; overflow-x: auto; }
+.source table { border-collapse: collapse; width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.source td { padding: 0 12px; border: 0; white-space: pre; text-align: left; }
+.source td.ln { color: var(--ink-dim); text-align: right; user-select: none; width: 1%; border-right: 1px solid var(--line-soft); }
+.source tr.hit { background: #2b2416; }
+.source tbody tr:hover, .source tr:hover { background: #1c190f; }
