@@ -2,7 +2,7 @@
 /**
  * CI: print the version this branch publishes, and whether to, as KEY=value lines for $GITHUB_ENV.
  *
- *   node scripts/next-version.mjs master
+ *   node scripts/next-version.mjs main
  *   node scripts/next-version.mjs release/0.1.0
  *
  * Reads tags from the local checkout, so it needs a full fetch. Changes nothing.
@@ -21,7 +21,7 @@ const tags = git('tag', '--list', 'v*');
 
 /** A release branch is always published. Master is, when the downloads would differ from the last one. */
 function worthPublishing() {
-  if (branch !== 'master' || tags.length === 0) return true;
+  if (branch !== 'main' || tags.length === 0) return true;
   const [last] = git('describe', '--tags', '--abbrev=0', '--match', 'v*');
   // --no-renames lists both sides of a move, so a file moved out of the build still counts.
   return affectsDist(git('diff', '--name-only', '--no-renames', last, 'HEAD'));

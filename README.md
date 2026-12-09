@@ -70,7 +70,7 @@ Or do the same from PowerShell. This downloads the newest setup file, checks it 
 published checksum and runs it:
 
 ```powershell
-irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/master/install.ps1 | iex
+irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/install.ps1 | iex
 ```
 
 It installs for your Windows account only, needs nothing else installed, and runs quietly in the

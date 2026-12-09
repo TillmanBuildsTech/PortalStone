@@ -1,6 +1,6 @@
 # Install PortalStone from PowerShell:
 #
-#   irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/master/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/install.ps1 | iex
 #
 # Downloads the newest setup wizard from this project's GitHub releases, checks it against the
 # checksum published beside it, and runs it. No administrator rights.

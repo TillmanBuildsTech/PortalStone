@@ -1,17 +1,17 @@
 /**
  * Which version a push publishes, decided from the branch and the tags that already exist.
  *
- *   master            the next beta of the version being worked on: <base>-beta.<n>
+ *   main            the next beta of the version being worked on: <base>-beta.<n>
  *   release/<x.y.z>   the stable release x.y.z
  *
  * `base` starts at package.json's version and moves past anything already released as stable, so
- * releasing 0.1.0 makes the next master build 0.1.1-beta.1 with no file to edit. To work towards a
+ * releasing 0.1.0 makes the next main build 0.1.1-beta.1 with no file to edit. To work towards a
  * minor or major version instead, set it in package.json.
  */
 const STABLE = /^(\d+)\.(\d+)\.(\d+)$/;
 
 /**
- * Everything that goes into the two downloads. A master push that changes none of it since the last
+ * Everything that goes into the two downloads. A main push that changes none of it since the last
  * release publishes no beta. Add a path here when the build starts reading from somewhere new.
  * package.json counts because it names the version and the dependencies.
  */
@@ -49,7 +49,7 @@ export function nextVersion({ branch, packageVersion, tags }) {
     return { version, prerelease: false, notesStartTag: previous ?? null };
   }
 
-  if (branch !== 'master') throw new Error(`nothing is published from branch "${branch}"`);
+  if (branch !== 'main') throw new Error(`nothing is published from branch "${branch}"`);
 
   let base = packageVersion.split('-')[0];
   if (!STABLE.test(base)) throw new Error(`package.json version "${packageVersion}" is not semver`);

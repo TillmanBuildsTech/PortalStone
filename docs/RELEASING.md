@@ -10,10 +10,10 @@ Nothing is tagged by hand. Pushing to a branch publishes:
 
 | push to | publishes | marked |
 | --- | --- | --- |
-| `master`, when the downloads would change | `<next>-beta.<n>` | prerelease |
+| `main`, when the downloads would change | `<next>-beta.<n>` | prerelease |
 | `release/<x.y.z>` | `x.y.z` | full release |
 
-**Beta:** merge to `master`. A beta is published only when something that goes into the downloads has
+**Beta:** merge to `main`. A beta is published only when something that goes into the downloads has
 changed since the last release: app or addon source (including the addon's README, which ships in its
 zip), the build scripts, or `package.json` and the lockfile. Changes to docs, tests or the workflow
 alone publish nothing. The list is `DIST_INPUTS` in `scripts/lib/next-version.mjs`.
@@ -25,7 +25,7 @@ alone publish nothing. The list is `DIST_INPUTS` in `scripts/lib/next-version.mj
 
 The branch name is the version. Each version is released once: a later push to the same branch fails
 at the version step. For a fix to a shipped version, branch `release/0.1.1` from `release/0.1.0`,
-commit the fix there and push, then bring the fix back to `master`.
+commit the fix there and push, then bring the fix back to `main`.
 
 ## What the workflow does
 
@@ -137,7 +137,7 @@ The publish job then copies the setup file and the addon, without their versions
 tagged `downloads`, which the README's buttons link to. Betas update it until the first stable
 release; after that only stable releases do.
 
-`install.ps1`, the README's one-line install, is served straight from `master`: a change to it
+`install.ps1`, the README's one-line install, is served straight from `main`: a change to it
 reaches users when it is merged, without a release.
 
 ## Non-Windows
