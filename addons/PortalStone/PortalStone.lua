@@ -427,6 +427,50 @@ local function adoptLegacy(id, key)
   DB.chars[id.name] = nil
 end
 
+-- Played time ---------------------------------------------------------------
+local requestPlayed
+-- RequestTimePlayed() answers every chat frame with "Total time played ...",
+-- the same as typing /played. The asks this addon makes are hidden: the chat
+-- frames that listen for TIME_PLAYED_MSG are taken off it for the one reply
+-- and put back right after, so a /played the player types still shows.
+local PLAYED_EVERY = 15 * 60 -- seconds between asks the player did not need
+local PLAYED_GIVE_UP = 10 -- put the chat frames back if no reply comes
+local playedAskedAt = nil -- GetTime() of the last ask
+local mutedFrames = nil -- chat frames taken off TIME_PLAYED_MSG, while waiting
+local unmuteAt = nil -- when to put them back
+
+local function muteChatPlayed()
+  if mutedFrames then return end
+  mutedFrames = {}
+  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+    local cf = _G["ChatFrame" .. i]
+    if cf and cf.IsEventRegistered and cf:IsEventRegistered("TIME_PLAYED_MSG") then
+      cf:UnregisterEvent("TIME_PLAYED_MSG")
+      mutedFrames[#mutedFrames + 1] = cf
+    end
+  end
+end
+
+local function unmuteChatPlayed()
+  if not mutedFrames then return end
+  for _, cf in ipairs(mutedFrames) do
+    pcall(cf.RegisterEvent, cf, "TIME_PLAYED_MSG")
+  end
+  mutedFrames = nil
+  unmuteAt = nil
+end
+
+requestPlayed = function(force)
+  if type(RequestTimePlayed) ~= "function" then return end
+  local now = GetTime and GetTime() or 0
+  if not force and playedAskedAt and now - playedAskedAt < PLAYED_EVERY then return end
+  if mutedFrames then return end -- an ask is already out
+  playedAskedAt = now
+  muteChatPlayed()
+  unmuteAt = now + PLAYED_GIVE_UP
+  if not pcall(RequestTimePlayed) then unmuteChatPlayed() end
+end
+
 local function snapshot(reason)
   local id = identity()
   if not id or not id.name then return end
@@ -464,9 +508,10 @@ local function snapshot(reason)
   char.last_reason = reason
   DB.updated = char.meta.updated
 
-  -- Played time only arrives as an event; ask on every snapshot and let the
-  -- handler fill it in a moment later.
-  if type(RequestTimePlayed) == "function" then pcall(RequestTimePlayed) end
+  -- Played time only arrives as an event; the handler fills it in a moment
+  -- later. Not on every snapshot: each ask prints two lines in chat, and a
+  -- profession skill-up alone sets off a snapshot.
+  requestPlayed(reason == "load" or reason == "level")
 end
 
 -- Gold changes far more often than anything else here, so it is written on its
@@ -666,6 +711,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if char and arg1 then
       char.played = { total = arg1, level = arg2 }
     end
+    -- Our ask: put the chat frames back once this reply has gone past them.
+    if mutedFrames then unmuteAt = 0 end
     -- This reply arrives a moment after a snapshot: a second chance at a zone
     -- that was still loading, for a player who then stands still.
     recordZone()
@@ -704,6 +751,7 @@ end)
 frame:SetScript("OnUpdate", function()
   local now = (GetTime and GetTime() or 0)
   holdCombatLog(now)
+  if unmuteAt and now >= unmuteAt then unmuteChatPlayed() end
   if not pendingReason then return end
   if now < nextAllowed then return end
   if InCombatLockdown and InCombatLockdown() then

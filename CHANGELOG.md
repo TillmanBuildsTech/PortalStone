@@ -6,6 +6,13 @@ with their generated notes; this file records each stable release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Addon no longer spams played time in chat.** The sensor asked the game for played time on every
+  snapshot, so each profession skill-up (every cooking craft, for instance) printed "Total time
+  played" in chat. It now asks once at login, on level-up and at most every 15 minutes, and those
+  answers are kept out of chat. Typing `/played` yourself still shows it. Addon 1.0.1.
+
 ## [1.2.0] - unreleased
 
 Scorecards: set the bar for gold, silver and bronze, and see every run, raid night or week graded
