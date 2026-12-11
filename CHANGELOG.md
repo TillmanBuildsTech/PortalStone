@@ -4,7 +4,74 @@ Notable changes to PortalStone. Versions follow [semver](https://semver.org). Be
 releases are listed on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases)
 with their generated notes; this file records each stable release.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-11
+
+Instance costs, Scorecards and queries over addon data. This is the first stable release since
+1.0.0, so it also brings everything previewed in the 1.1.0 and 1.2.0 betas, which were never
+released as stable on their own.
+
+### Highlights
+
+- **Instance costs** (new page under Insights): every dungeon, raid and battleground run with the
+  gold its flasks, potions, elixirs, food and weapon oils cost, a bar per run split by group, cost
+  per boss kill, and one page per run with each item, each boss pull and the purchases it came from.
+  Filter by Raids, Dungeons or Battlegrounds, and price by what you paid (oldest purchase first) or
+  by the market now. Conjured food and water count as free.
+- **Scorecards** (new page under Insights): name up to five tiers, such as gold, silver and bronze,
+  and the checks each needs, and PortalStone grades every dungeon run, boss fight, raid night,
+  session, day or week from what it already records, with your latest tier, streak, tier over time
+  and what the next tier up missed. A **raid roster** view grades every raid member your log saw,
+  each role against its own tiers.
+- **Queries over addon data**: browse everything an addon saves, write
+  [JSONata](https://docs.jsonata.org) against it, and track, pin and chart the results like any
+  other value. **Compare cards** put up to six series from any addons on one dashboard card.
+
+![The Instance costs page: cost per run, split by consumable group](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs.webp)
+
+![One raid night: each item used, the cost of each boss pull, and the purchases it came from](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs-run.webp)
+
+### Instance costs
+
+- **Sensor addon 1.1.1** logs vendor and auction house purchases with what you paid, and
+  consumables you use with the instance they were used in. No other addon is needed.
+  `/psense ledger` shows what the ledger has recorded and what it can see; `/psense ledger trace`
+  explains each bag change in chat.
+- **Auctionator prices** are read when it is installed (its packed price database), for the market
+  price and for items you have no purchase for.
+
+### Scorecards
+
+- **Checks** are picked from a list (DPS while engaged, deaths, time against your average there,
+  overheal, interrupts, wipes, your output against the group's median and more), or written as
+  JSONata expressions over the occasion, your earlier grades and addon numbers. They run in the same
+  sandbox as queries, so a bad check fails on its own.
+- **Raid roster** covers the last six raid nights, with partial and absent nights marked. Roles are
+  worked out from what each player cast, or set by hand on their People page.
+- **Live preview and suggested thresholds** in the editor, from your own history. Saving re-grades
+  the whole history under the new rules.
+- **Templates**: Dungeon DPS, Clean raid night, Raid roster by role, Healer efficiency, and Weekly
+  gold (once gold is tracked from an addon).
+- Scorecards on **dashboards** (medal and recent grades), and as series for compare cards.
+
+### Addon data and queries
+
+- **Track dialog**: *options…* next to Track shows every character's value and lets you track the
+  sum, one character, or each character separately, in plain, money, time or percent, and add it to
+  dashboards in the same step.
+- **Advanced view** for every addon (*Explore data and write queries* on its page): the whole saved
+  data as a tree with each row's query path, the Lua source with line numbers, and the Query tab.
+- **Queries**: highlighting, suggestions, error positions and a live preview of the card. Results
+  can be a number, a breakdown by name, rows, or text. Saved queries are recorded every time the game
+  saves the file, like tracked values, and can be pinned to the addon's page, listed on Tracked, and
+  added to dashboards. Number queries show their change in session reports.
+- **Ready-made queries** for BagBrother (total gold, gold by character) and the PortalStone addon
+  (played time and level by character), tracked in one click.
+- **Compare cards** show their series as lines on a shared time axis (a second axis when units
+  differ), bars grouped by character, or a table. Tracking each character separately now adds one
+  compare card instead of a card per character.
+- **Text** and **rows** cards for queries that answer in words or with a table.
+- Queries run in a sandboxed worker with time, step, depth and memory limits, so a runaway query
+  fails on its own and never slows the app.
 
 ### Added
 
@@ -18,107 +85,25 @@ with their generated notes; this file records each stable release.
 - **New default backdrop: Warcraft key art.** Pages now sit on Blizzard's "Forever" key art,
   dimmed under the text and bundled with the app (©Blizzard Entertainment, used under its fan-use
   terms and not covered by the MIT License; see THIRD-PARTY-NOTICES.md). The other themes and your
-  own images work as before, and a picked or legacy `art/background.*` image still wins over the default.
+  own images work as before, and a picked or legacy `art/background.*` image still wins over the
+  default.
+- The combat log reader now keeps per-player numbers for your party and raid members (damage,
+  healing, damage taken, deaths, interrupts, time in combat, abilities cast) for each run and boss
+  fight. Logs already read are read once more on the first start.
 
 ### Fixed
 
 - **Addon no longer spams played time in chat.** The sensor asked the game for played time on every
   snapshot, so each profession skill-up (every cooking craft, for instance) printed "Total time
   played" in chat. It now asks once at login, on level-up and at most every 15 minutes, and those
-  answers are kept out of chat. Typing `/played` yourself still shows it. Addon 1.0.1.
-- **Consumable uses are recorded on WoW Forever.** Addon 1.1 logged purchases but no uses there.
-  It now finds item details through `C_Item` (the bare `GetItemInfo` globals are gone on that
-  client), accepts a cast event that arrives just after the bag change, and no longer lets a
-  vendor, mailbox, bank or auction window whose close event never came hide uses until the next
-  `/reload`. Vendor prices fall back to `C_MerchantFrame`. `/psense ledger` shows what the ledger
-  has recorded and what it can see; `/psense ledger trace` explains each bag change in chat.
-  Addon 1.1.1.
+  answers are kept out of chat. Typing `/played` yourself still shows it.
 - **No false wipe when two bosses are pulled together.** Zul'Farrak's Nekrum Gutchewer and
   Shadowpriest Sezz'ziz start in the same moment; the second start closed the first fight as a pull
   with no result, which showed as a wipe. Each boss now keeps its own fight and result. The app
   re-reads your logs once after updating to fix stored runs.
-- **Raid costs is now Instance costs, and covers battlegrounds.** Consumables used in a
-  battleground are counted as a run, with a **Battlegrounds** filter beside Raids and Dungeons.
-- **Conjured food and water costs nothing on Instance costs.** A mage's Conjured Mineral Water has no
-  auction price, so each drink counted as unpriced. Items named "Conjured ..." now count as free.
 - **"Share of spell" no longer reads 100% on every row.** In the casts by spell and rank table, the
   column only appears when a spell was cast from two or more ids (ranks), and only those spells
   fill it in.
-
-## [1.3.0] - unreleased
-
-Instance costs: what each dungeon, raid or battleground run cost in consumables.
-
-### Highlights
-
-- **Instance costs** (new page under Insights): every dungeon, raid and battleground run with the gold its flasks,
-  potions, elixirs, food and weapon oils cost, a bar per run split by group, cost per boss kill, and
-  one page per run with each item, each boss pull and the purchases it came from. Price by what you
-  paid (oldest purchase first) or by the market now.
-- **Sensor addon 1.1** logs vendor and auction house purchases with what you paid, and consumables
-  you use with the instance they were used in. No other addon is needed.
-- **Auctionator prices** are read when it is installed (its packed price database), for the market
-  price and for items you have no purchase for.
-
-![The Instance costs page: cost per run, split by consumable group](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs.webp)
-
-![One raid night: each item used, the cost of each boss pull, and the purchases it came from](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs-run.webp)
-
-## [1.2.0] - unreleased
-
-Scorecards: set the bar for gold, silver and bronze, and see every run, raid night or week graded
-against it.
-
-### Highlights
-
-- **Scorecards** (new page under Insights): name up to five tiers and the checks each needs, and
-  PortalStone grades every dungeon run, boss fight, raid night, session, day or week from what it
-  already records. Each scorecard shows your latest tier and streak, what each tier needs against
-  your last numbers, the tier over time with a metric overlay, and what the next tier up missed.
-- **Checks** are picked from a list (DPS while engaged, deaths, time against your average there,
-  overheal, interrupts, wipes, your output against the group's median and more), or written as
-  JSONata expressions over the occasion, your earlier grades and addon numbers. They run in the same
-  sandbox as queries, so a bad check fails on its own.
-- **Raid roster**: grade every raid member your log saw, each role against its own tiers, over the
-  last six raid nights, with partial and absent nights marked. Roles are worked out from what each
-  player cast, or set by hand on their People page.
-- **Live preview and suggested thresholds** in the editor, from your own history. Saving re-grades
-  the whole history under the new rules.
-- **Templates**: Dungeon DPS, Clean raid night, Raid roster by role, Healer efficiency, and Weekly
-  gold (once gold is tracked from an addon).
-- Scorecards on **dashboards** (medal and recent grades), and as series for compare cards.
-
-### Changed
-
-- The combat log reader now keeps per-player numbers for your party and raid members (damage,
-  healing, damage taken, deaths, interrupts, time in combat, abilities cast) for each run and boss
-  fight. Logs already read are read once more on the first start.
-
-## [1.1.0] - unreleased
-
-Your own logic over addon data. Everything an addon saves can now be browsed, queried and charted,
-and the results sit on dashboards beside everything else.
-
-### Highlights
-
-- **Track dialog**: *options…* next to Track shows every character's value and lets you track the
-  sum, one character, or each character separately, in plain, money, time or percent, and add it to
-  dashboards in the same step.
-- **Advanced view** for every addon (*Explore data and write queries* on its page): the whole saved
-  data as a tree with each row's query path, the Lua source with line numbers, and the Query tab.
-- **Queries**: write [JSONata](https://docs.jsonata.org) against one addon's data, with highlighting,
-  suggestions, error positions and a live preview of the card. Results can be a number, a breakdown
-  by name, rows, or text. Saved queries are recorded every time the game saves the file, like
-  tracked values, and can be pinned to the addon's page, listed on Tracked, and added to dashboards.
-  Number queries show their change in session reports.
-- **Ready-made queries** for BagBrother (total gold, gold by character) and the PortalStone addon
-  (played time and level by character), tracked in one click.
-- **Compare cards** on dashboards: up to six series from any addons on one card, as lines on a
-  shared time axis (a second axis when units differ), bars grouped by character, or a table.
-  Tracking each character separately now adds one compare card instead of a card per character.
-- **Text** and **rows** cards for queries that answer in words or with a table.
-- Queries run in a sandboxed worker with time, step, depth and memory limits, so a runaway query
-  fails on its own and never slows the app.
 
 ## [1.0.0] - 2026-12-09
 
