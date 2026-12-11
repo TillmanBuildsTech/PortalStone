@@ -316,3 +316,51 @@ describe('ingest — a session includes its boss fights', () => {
     expect(s.open.topAbilities.reduce((a, b) => a + b.amount, 0)).toBe(21000);
   });
 });
+
+describe('ingest — two bosses pulled together', () => {
+  it('keeps both open and gives each its own end (no false wipe)', async () => {
+    const log = makeLog({ ...BASE, zone: null, playerDeath: false });
+    const lines = log.split('\n');
+    const start = lines.findIndex((l) => l.includes('ENCOUNTER_START'));
+    const end = lines.findIndex((l) => l.includes('ENCOUNTER_END'));
+    const stamp = (l: string) => l.slice(0, l.indexOf('  ') + 2);
+    // The second boss starts in the same millisecond and dies before the first.
+    const second = (l: string, kind: string) =>
+      `${stamp(l)}${kind},4321,"Nefarian",4,20${kind === 'ENCOUNTER_END' ? ',1' : ''}`;
+    const out = [
+      ...lines.slice(0, start + 1),
+      second(lines[start]!, 'ENCOUNTER_START'),
+      ...lines.slice(start + 1, end),
+      second(lines[end - 1]!, 'ENCOUNTER_END'),
+      ...lines.slice(end),
+    ];
+    const res = await ingest({ path: file('joint.txt', out.join('\n')) });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const encs = res.sessions[0]!.encounters;
+    expect(encs.map((e) => [e.bossName, e.success])).toEqual([
+      ['Ragnaros', true],
+      ['Nefarian', true],
+    ]);
+    // Both fights saw the pull's damage.
+    expect(encs[0]!.damageDone).toBeGreaterThan(0);
+    expect(encs[1]!.damageDone).toBeGreaterThan(0);
+  });
+
+  it('still treats a new boss long after an unfinished one as a new pull', async () => {
+    const log = makeLog({ ...BASE, zone: null, playerDeath: false });
+    const lines = log.split('\n').filter((l) => !l.includes('ENCOUNTER_END'));
+    const last = lines.filter((l) => l.trim()).at(-1)!;
+    const stamp = last.slice(0, last.indexOf('  ') + 2);
+    const hit = lines.find((l) => l.includes('SPELL_DAMAGE'))!;
+    lines.push(`${stamp}ENCOUNTER_START,4321,"Nefarian",4,20`, stamp + hit.slice(hit.indexOf('  ') + 2));
+    const before = await ingest({ path: file('replaced-base.txt', makeLog({ ...BASE, zone: null, playerDeath: false })) });
+    const res = await ingest({ path: file('replaced.txt', lines.join('\n') + '\n') });
+    if (!res.ok || !before.ok) throw new Error('ingest failed');
+    const encs = res.sessions[0]!.encounters;
+    expect(encs.map((e) => e.success)).toEqual([null, null]);
+    // The hit after the new start belongs to the new pull only.
+    expect(encs[0]!.damageDone).toBe(before.sessions[0]!.encounters[0]!.damageDone);
+    expect(encs[1]!.damageDone).toBeGreaterThan(0);
+  });
+});

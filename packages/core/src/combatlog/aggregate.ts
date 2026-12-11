@@ -109,6 +109,8 @@ export interface MemberStat {
 
 /** How many distinct spell names a member keeps: plenty to find a talent marker. */
 const MEMBER_ABILITY_CAP = 200;
+/** Two ENCOUNTER_STARTs this close together are one pull with two bosses. */
+const JOINT_PULL_MS = 5000;
 /** Activity is counted in steps of this many milliseconds. */
 const MEMBER_STEP_MS = 5000;
 
@@ -569,7 +571,11 @@ export class Aggregator {
   skipped = 0;
 
   private cur: SessionResult | null = null;
-  private enc: EncounterResult | null = null;
+  /**
+   * The boss fights open now. Usually one; two when a pull engages two bosses at once (Zul'Farrak's
+   * Nekrum and Sezz'ziz start in the same millisecond and end apart), and each keeps its own result.
+   */
+  private encs: EncounterResult[] = [];
   /**
    * Who hit a unit last, which is the only way the log attributes a kill.
    *
@@ -643,12 +649,13 @@ export class Aggregator {
     return s;
   }
 
+  /** Close every open boss fight with this outcome (null: it never reported one). */
   private closeEncounter(success: boolean | null, atMs: number): void {
-    const e = this.enc;
-    if (!e) return;
-    e.success = success;
-    if (atMs > e.bag.lastMs) e.bag.lastMs = atMs;
-    this.enc = null;
+    for (const e of this.encs) {
+      e.success = success;
+      if (atMs > e.bag.lastMs) e.bag.lastMs = atMs;
+    }
+    this.encs = [];
   }
 
   private isMine(flags: number, guid: string): boolean {
@@ -801,7 +808,7 @@ export class Aggregator {
    */
   private sinkBags(s: SessionResult): Bag[] {
     const bags = [s.open];
-    if (this.enc) bags.push(this.enc.bag);
+    for (const e of this.encs) bags.push(e.bag);
     const seg = s.zones[s.zones.length - 1];
     if (seg) bags.push(seg.bag);
     return bags;
@@ -858,7 +865,7 @@ export class Aggregator {
     const out: Bag[] = [];
     const seg = s.zones[s.zones.length - 1];
     if (seg) out.push(seg.bag);
-    if (this.enc) out.push(this.enc.bag);
+    for (const e of this.encs) out.push(e.bag);
     return out;
   }
 
@@ -998,7 +1005,10 @@ export class Aggregator {
 
     if (ev.t === 'encounterStart') {
       const s = this.ensureSession(ms, this.lastByte);
-      this.closeEncounter(null, ms);
+      // A second boss starting in the same pull joins the open fight; anything else replaces it
+      // (the open one never reported its end).
+      const joint = this.encs.length > 0 && this.encs.every((o) => o.bossId !== ev.bossId && ms - o.bag.firstMs <= JOINT_PULL_MS);
+      if (!joint) this.closeEncounter(null, ms);
       const e: EncounterResult = {
         kind: 'encounter',
         bossId: ev.bossId,
@@ -1011,15 +1021,18 @@ export class Aggregator {
       e.bag.firstMs = ms;
       e.bag.lastMs = ms;
       s.encounters.push(e);
-      this.enc = e;
+      this.encs.push(e);
       return;
     }
 
     if (ev.t === 'encounterEnd') {
-      if (this.enc) {
-        this.enc.success = ev.success;
-        if (ms > this.enc.bag.lastMs) this.enc.bag.lastMs = ms;
-        this.enc = null;
+      const i = this.encs.findIndex((o) => o.bossId === ev.bossId);
+      const at = i >= 0 ? i : this.encs.length - 1;
+      const e = this.encs[at];
+      if (e) {
+        e.success = ev.success;
+        if (ms > e.bag.lastMs) e.bag.lastMs = ms;
+        this.encs.splice(at, 1);
       }
       const s = this.ensureSession(ms, this.lastByte);
       s.endMs = ms;
@@ -1033,7 +1046,7 @@ export class Aggregator {
 
     // Anything else is activity: it opens/extends a session and may time out an encounter.
     const s = this.ensureSession(ms, this.lastByte);
-    if (this.enc && ms - this.enc.bag.lastMs > this.encounterGapMs) this.closeEncounter(null, ms);
+    if (this.encs.some((o) => ms - o.bag.lastMs > this.encounterGapMs)) this.closeEncounter(null, ms);
     // Who you were grouped with, from the affiliation bits this event carries. Done before the
     // switch so a rolled swing (which returns early) still counts its teammate.
     this.recordCompanions(s, ev, ms);
