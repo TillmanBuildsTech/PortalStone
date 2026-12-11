@@ -22,7 +22,8 @@ export type NavKey =
   | 'tracked'
   | 'connect'
   | 'appearance'
-  | 'diagnostics';
+  | 'diagnostics'
+  | 'costs';
 
 /**
  * Line icons for the nav, drawn here on a 24-unit grid (original marks, no icon font, no network).
@@ -41,6 +42,8 @@ const ICONS: Record<NavKey | 'more', string> = {
   dashboards: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/>',
   // a medal on its ribbon
   scorecards: '<path d="M8 3l2.5 6M16 3l-2.5 6"/><circle cx="12" cy="15" r="5.5"/><path d="M12 12.4l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>',
+  // a coin purse: what runs cost
+  costs: '<path d="M8.5 7.5h7l-1.2-3.2a.8.8 0 0 0-.75-.55h-3.1a.8.8 0 0 0-.75.55z"/><path d="M8.5 7.5C5.5 9.5 4 12.6 4 15.5 4 18.5 6.5 20.5 12 20.5s8-2 8-5c0-2.9-1.5-6-4.5-8"/><path d="M12 11v6M10.3 12.6c0-.8.8-1.3 1.7-1.3s1.7.5 1.7 1.2c0 1.6-3.4 1-3.4 2.6 0 .7.8 1.2 1.7 1.2s1.7-.5 1.7-1.3"/>',
   // a rising line
   tracked: '<path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/>',
   // a puzzle piece
@@ -87,6 +90,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { key: 'dashboards', href: '/dashboards', label: 'Dashboards', short: 'Boards' },
       { key: 'scorecards', href: '/scorecards', label: 'Scorecards', short: 'Scores' },
+      { key: 'costs', href: '/costs', label: 'Raid costs', short: 'Costs' },
       { key: 'tracked', href: '/tracked', label: 'Tracked' },
     ],
   },

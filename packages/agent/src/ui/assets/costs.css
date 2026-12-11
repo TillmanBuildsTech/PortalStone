@@ -1,0 +1,17 @@
+/* Raid costs: the per-run stacked bars and the gold figures. */
+.cost-chart { display: flex; gap: 8px; align-items: flex-end; height: 220px; padding: 6px 4px 0;
+  border-bottom: 1px solid var(--line); overflow-x: auto; }
+.cost-bar { flex: 1 0 44px; max-width: 90px; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end; gap: 4px; position: relative; padding-bottom: 34px; }
+.cost-stack { width: 60%; height: calc(100% - 22px); display: flex; flex-direction: column-reverse;
+  border-radius: 3px 3px 0 0; overflow: hidden; }
+.cost-stack i { display: block; width: 100%; }
+.cost-v { font-size: 11px; color: var(--ink); white-space: nowrap; }
+.cost-x { position: absolute; bottom: 0; font-size: 10.5px; line-height: 1.3; color: var(--ink-dim);
+  text-align: center; white-space: nowrap; }
+.cost-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink-dim); margin: 8px 0 4px; }
+.cost-legend i, .cost-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px;
+  vertical-align: -1px; }
+td.gold { color: var(--accent-bright, #f0d98a); white-space: nowrap; }
+.cost-sources { margin: 0; padding-left: 18px; color: var(--ink-dim); font-size: 13px; line-height: 1.7; }
+.cost-sources b { color: var(--ink); font-weight: 600; }

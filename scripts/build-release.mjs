@@ -86,6 +86,7 @@ const staticFiles = {
   'addons.css': join(root, 'packages/agent/src/ui/assets/addons.css'),
   'scorecard.js': join(root, 'packages/agent/src/ui/assets/scorecard.js'),
   'scorecard.css': join(root, 'packages/agent/src/ui/assets/scorecard.css'),
+  'costs.css': join(root, 'packages/agent/src/ui/assets/costs.css'),
   'gridstack-all.js': require.resolve('gridstack/dist/gridstack-all.js'),
   'gridstack.min.css': require.resolve('gridstack/dist/gridstack.min.css'),
 };

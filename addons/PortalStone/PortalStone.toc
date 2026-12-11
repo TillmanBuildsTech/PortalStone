@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: PortalStone Sensor
-## Notes: Writes what the combat log cannot: spec and talents, gear and item level, professions, lockouts, played time, group.
+## Notes: Writes what the combat log cannot: spec and talents, gear and item level, professions, lockouts, played time, group, purchases and consumables used.
 ## Author: PortalStone
-## Version: 1.0.1
+## Version: 1.1.0
 ## Category: Interface Enhancements
 ## X-Category: Interface Enhancements
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02

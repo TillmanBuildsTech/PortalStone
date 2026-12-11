@@ -60,6 +60,15 @@ SavedVariables belong to the game. The PortalStone app never writes to the game 
 | `xp` | level, current, max, rested | never logged |
 | `money` | copper | Saved on every change; the app charts it per character and as a total across accounts |
 | `group` | party/raid members with class, level and assigned role | the log has names and guids, not roles |
+| `buys` | vendor and auction house purchases: item, count, copper paid, source; last 400 | never logged |
+| `uses` | consumables that left the bags right after a cast: item, count, instance name and type; last 1500 | the log names the effect (Restore Mana), not the item, and misses a flask taken outside |
+
+The two ledger lines feed the Raid costs page. A purchase is written only when the gold actually
+leaves (a click starts it, the next drop in money confirms it), so a failed buy or a lost bid is not
+counted; auction bids that are not buyouts are left out. A use is a consumable (item class 0) whose
+bag count goes down within three seconds of the player casting or using an item, with no vendor,
+mailbox, bank, trade or auction window open, so selling or mailing a potion is not a use. Names and
+consumable subclasses of logged items go in `items`.
 
 ## Design rules
 
@@ -68,7 +77,8 @@ SavedVariables belong to the game. The PortalStone app never writes to the game 
   functions exist. A missing function must be an absent field, never an error mid-snapshot: an addon
   that throws stops writing data, and then the app silently has none.
 - **Never in combat.** Talent and equipment events fire mid-fight; the snapshot is deferred to the
-  next out-of-combat tick rather than dropped or written from a half-settled state.
+  next out-of-combat tick rather than dropped or written from a half-settled state. The ledger is the
+  exception: a potion drunk mid-fight has to be logged then. It counts bags and appends one line.
 - **Coalesced.** A burst of `CHARACTER_POINTS_CHANGED` (one per talent point) is one write.
 - **Absent, not zero.** A table with no keys is written as `nil`. The app renders "not recorded" and
   never a zero it invented.
@@ -95,8 +105,11 @@ PortalStoneDB = {
       money  = <copper>,
       group  = { { name, class, level, role }, ... },
       history = { { key, spec, build, points, group, at }, ... },
+      buys = { { t, id, n, c, src = "vendor" | "ah" }, ... },
+      uses = { { t, id, n, zone, kind = "raid" | "party" | "none" | ..., diff }, ... },
     },
   },
+  items = { [itemID] = { name, sub }, ... },
 }
 ```
 

@@ -70,9 +70,10 @@ end
 let lua: LuaEngine | null = null;
 
 /** Load the addon the way the client does: file, then SavedVariables, then ADDON_LOADED. */
-async function boot(saved: string | null = null): Promise<LuaEngine> {
+async function boot(saved: string | null = null, extra = ''): Promise<LuaEngine> {
   lua = await new LuaFactory().createEngine();
   await lua.doString(CLIENT);
+  if (extra) await lua.doString(extra);
   await lua.doString(ADDON);
   if (saved !== null) await lua.doString(`PortalStoneDB = ${saved}`);
   await lua.doString(`fire("ADDON_LOADED", "PortalStone"); fire("PLAYER_ENTERING_WORLD", true, false)`);
@@ -286,5 +287,97 @@ describe('PortalStone at runtime', () => {
       tick(3)
     `);
     expect(await get('PortalStoneDB.chars["Dead Sadfatkid"].meta.name')).toBe('Dead Sadfatkid');
+  });
+});
+
+/**
+ * The bag, the wallet, a vendor and an instance, enough to see the ledger write a purchase and a use.
+ * Bag 0 holds `bag[itemID] = count` as one stack per item; class 0 is consumable, 4 is armor.
+ */
+const SHOP = `
+bag = { [13444] = 5, [2770] = 3 }
+money = 100000
+function GetMoney() return money end
+classes = { [13444] = {0, 1}, [2770] = {7, 0}, [13512] = {0, 3} }
+function GetItemInfoInstant(id) local c = classes[id] or {0, 0}; return id, "", "", "", 0, c[1], c[2] end
+names = { [13444] = "Major Mana Potion", [13512] = "Flask of Supreme Power" }
+function GetItemInfo(id) return names[id] end
+function slots() local out = {}; for id, n in pairs(bag) do if n > 0 then out[#out + 1] = { id, n } end end; return out end
+C_Container = {
+  GetContainerNumSlots = function(b) if b == 0 then return #slots() end return 0 end,
+  GetContainerItemInfo = function(b, s) local it = slots()[s]; if it then return { itemID = it[1], stackCount = it[2] } end end,
+  UseContainerItem = function() end,
+}
+instance = { "Blackwing Lair", "raid", 9 }
+function GetInstanceInfo() return instance[1], instance[2], instance[3] end
+merchant = { [1] = { "Flask of Supreme Power", 0, 50000, 1, 13512 } }
+function GetMerchantItemInfo(i) local m = merchant[i]; return m[1], m[2], m[3], m[4] end
+function GetMerchantItemLink(i) return "|cffffffff|Hitem:" .. merchant[i][5] .. "::::::::60:::::|h[x]|h|r" end
+function BuyMerchantItem(i, qty) end
+`;
+
+describe('PortalStone ledger', () => {
+  const char = 'PortalStoneDB.chars["Dead-Realm A"]';
+
+  it('logs a consumable used right after a cast, with the instance it was used in', async () => {
+    await boot(null, SHOP);
+    await run('tick(3)');
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[13444] = 4; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`#${char}.uses`)).toBe(1);
+    expect(await get(`${char}.uses[1].id`)).toBe(13444);
+    expect(await get(`${char}.uses[1].n`)).toBe(1);
+    expect(await get(`${char}.uses[1].zone`)).toBe('Blackwing Lair');
+    expect(await get(`${char}.uses[1].kind`)).toBe('raid');
+    expect(await get('PortalStoneDB.items[13444].name')).toBe('Major Mana Potion');
+    expect(await get('PortalStoneDB.items[13444].sub')).toBe(1);
+  });
+
+  it('does not count an item that left the bags with no cast, or at a vendor', async () => {
+    await boot(null, SHOP);
+    await run('tick(3)');
+    // Deleted or moved: no cast before it.
+    await run('bag[13444] = 4; fire("BAG_UPDATE_DELAYED")');
+    // Sold: the vendor window is open, even right after a cast.
+    await run('fire("MERCHANT_SHOW"); fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[13444] = 3; fire("BAG_UPDATE_DELAYED"); fire("MERCHANT_CLOSED")');
+    // A cast long ago does not reach a later bag change.
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); tick(5); bag[13444] = 2; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`${char}.uses`)).toBeNull();
+  });
+
+  it('ignores items that are not consumables', async () => {
+    await boot(null, SHOP);
+    await run('tick(3); classes[2770] = {4, 0}; fire("BAG_UPDATE_DELAYED")');
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[2770] = 2; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`${char}.uses`)).toBeNull();
+  });
+
+  it('logs a vendor purchase once the gold leaves, at what it cost', async () => {
+    await boot(null, SHOP);
+    await run('tick(3); fire("MERCHANT_SHOW"); BuyMerchantItem(1, 2)');
+    expect(await get(`${char}.buys`)).toBeNull();
+    await run('money = money - 100000; fire("PLAYER_MONEY")');
+    expect(await get(`#${char}.buys`)).toBe(1);
+    expect(await get(`${char}.buys[1].id`)).toBe(13512);
+    expect(await get(`${char}.buys[1].n`)).toBe(2);
+    expect(await get(`${char}.buys[1].c`)).toBe(100000);
+    expect(await get(`${char}.buys[1].src`)).toBe('vendor');
+  });
+
+  it('drops a click that never cost anything', async () => {
+    await boot(null, SHOP);
+    await run('tick(3); BuyMerchantItem(1, 1); tick(15); money = money - 500; fire("PLAYER_MONEY")');
+    expect(await get(`${char}.buys`)).toBeNull();
+  });
+
+  it('logs an auction house commodity buy at the gold that moved', async () => {
+    await boot(
+      null,
+      SHOP + 'C_AuctionHouse = { ConfirmCommoditiesPurchase = function() end, PlaceBid = function() end, GetAuctionInfoByID = function() end }',
+    );
+    await run('tick(3); C_AuctionHouse.ConfirmCommoditiesPurchase(13444, 20); money = money - 24980; fire("PLAYER_MONEY")');
+    expect(await get(`${char}.buys[1].id`)).toBe(13444);
+    expect(await get(`${char}.buys[1].n`)).toBe(20);
+    expect(await get(`${char}.buys[1].c`)).toBe(24980);
+    expect(await get(`${char}.buys[1].src`)).toBe('ah');
   });
 });
