@@ -344,6 +344,44 @@ describe('PortalStone ledger', () => {
     expect(await get(`${char}.uses`)).toBeNull();
   });
 
+  it('logs a use when the cast event comes just after the bag change', async () => {
+    await boot(null, SHOP);
+    await run('tick(3); bag[13444] = 4; fire("BAG_UPDATE_DELAYED"); fire("UNIT_SPELLCAST_SUCCEEDED", "player")');
+    expect(await get(`#${char}.uses`)).toBe(1);
+    // A cast that comes too late explains nothing.
+    await run('tick(5); bag[13444] = 3; fire("BAG_UPDATE_DELAYED"); tick(2); fire("UNIT_SPELLCAST_SUCCEEDED", "player")');
+    expect(await get(`#${char}.uses`)).toBe(1);
+  });
+
+  it('works where the item lookups live only in C_Item', async () => {
+    await boot(
+      null,
+      SHOP +
+        'C_Item = { GetItemInfoInstant = GetItemInfoInstant, GetItemInfo = GetItemInfo }; GetItemInfoInstant = nil; GetItemInfo = nil',
+    );
+    await run('tick(3); classes[2770] = {4, 0}; fire("BAG_UPDATE_DELAYED")');
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[13444] = 4; bag[2770] = 2; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`#${char}.uses`)).toBe(1);
+    expect(await get('PortalStoneDB.items[13444].name')).toBe('Major Mana Potion');
+  });
+
+  it('does not let a window whose close event never came hide uses', async () => {
+    await boot(null, SHOP);
+    await run('tick(3); fire("MAIL_SHOW"); fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)');
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[13444] = 4; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`#${char}.uses`)).toBe(1);
+    await run('tick(5); fire("AUCTION_HOUSE_SHOW"); fire("PLAYER_ENTERING_WORLD", false, false); tick(3)');
+    await run('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); bag[13444] = 3; fire("BAG_UPDATE_DELAYED")');
+    expect(await get(`#${char}.uses`)).toBe(2);
+  });
+
+  it('reports what it can see on /psense ledger', async () => {
+    await boot(null, SHOP);
+    await run('said = {}; DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) said[#said + 1] = m end }; SlashCmdList.PORTALSTONESENSE("ledger")');
+    expect(await get('said[1]')).toContain('0 purchases, 0 uses');
+    expect(await get('said[2]')).toContain('GetItemInfo yes');
+  });
+
   it('ignores items that are not consumables', async () => {
     await boot(null, SHOP);
     await run('tick(3); classes[2770] = {4, 0}; fire("BAG_UPDATE_DELAYED")');

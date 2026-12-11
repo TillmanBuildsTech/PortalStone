@@ -35,7 +35,9 @@ Commands: /psense (print the snapshot and logging state), /psense write
 (force one now), /psense newlog (close the combat log file and start a new
 one, e.g. for a raid to upload on its own), /psense log off (stop forcing
 combat logging — a durable opt-out that survives /reload and login, for when
-you want to run with logging fully off) and /psense log on (resume).
+you want to run with logging fully off), /psense log on (resume) and
+/psense ledger (what the purchase and use ledger has recorded and can see;
+/psense ledger trace toggles a chat line for each bag change it judges).
 --]]--------------------------------------------------------------------------
 
 -- The client passes the folder name in. A hardcoded name that drifts from the
@@ -564,13 +566,20 @@ local BUYS_MAX = 400
 local USES_MAX = 1500
 local CONSUMABLE = 0 -- item class: potions, elixirs, flasks, food, scrolls, oils, bandages, runes
 local USE_WINDOW = 3 -- seconds between a cast and the bag change it caused
+local CAST_AFTER = 1 -- seconds a bag change waits for a cast that comes after it
 local PENDING_FOR = 10 -- seconds a click waits for the gold to move
 
 local bagCounts = nil -- itemID -> count, consumables only
 local lastSignal = -100 -- GetTime() of the player's last cast or item use
 local busy = {} -- open windows that move items without using them
 local pending = {} -- purchases clicked but not yet paid for
+local drops = {} -- bag decreases seen before the cast that explains them
 local lastMoney = nil
+local trace = false -- /psense ledger trace: say in chat what the ledger saw and why
+
+local function note(msg)
+  if trace and DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff8080ffPortalStone ledger|r " .. msg) end
+end
 
 local function ledgerChar()
   local key = charKey()
@@ -592,10 +601,20 @@ end
 
 -- classID and subclassID, from the instant lookup when the client has it,
 -- else GetItemInfo's 12th and 13th returns (past what safe() passes on).
+-- Newer clients keep these in C_Item only; the bare globals are gone there.
+local function itemApi(name)
+  local fn = C_Item and C_Item[name]
+  if type(fn) == "function" then return fn end
+  fn = (_G or {})[name]
+  if type(fn) == "function" then return fn end
+  return nil
+end
+
 local function itemClass(id)
-  local _, _, _, _, _, classID, subID = safe(GetItemInfoInstant, id)
-  if classID == nil and type(GetItemInfo) == "function" then
-    local ok, _, _, _, _, _, _, _, _, _, _, _, c, s = pcall(GetItemInfo, id)
+  local _, _, _, _, _, classID, subID = safe(itemApi("GetItemInfoInstant"), id)
+  local info = itemApi("GetItemInfo")
+  if classID == nil and info then
+    local ok, _, _, _, _, _, _, _, _, _, _, _, c, s = pcall(info, id)
     if ok then classID, subID = c, s end
   end
   return classID, subID
@@ -606,7 +625,7 @@ local function rememberItem(id)
   DB.items = DB.items or {}
   local known = DB.items[id]
   if type(known) == "table" and known.name then return end
-  local name = safe(GetItemInfo, id)
+  local name = safe(itemApi("GetItemInfo"), id)
   local _, sub = itemClass(id)
   if name or sub then DB.items[id] = { name = name, sub = sub } end
 end
@@ -656,22 +675,64 @@ local function instanceNow()
   return name, kind, diff
 end
 
--- The bags changed: anything consumable that went down right after a cast was used.
+local function busyNames()
+  local out = {}
+  for name, open in pairs(busy) do
+    if open then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return table.concat(out, ", ")
+end
+
+local function logUse(char, d)
+  char.uses = char.uses or {}
+  push(char.uses, { t = d.t, id = d.id, n = d.n, zone = d.zone, kind = d.kind, diff = d.diff }, USES_MAX)
+  rememberItem(d.id)
+  note("use: " .. d.n .. "x item " .. d.id .. (d.zone and (" in " .. d.zone) or ""))
+end
+
+-- The cast arrived after the bag change (the client can send them in either
+-- order): the decreases waiting for it within the window were uses.
+local function castSeen(now)
+  if #drops == 0 then return end
+  local char = ledgerChar()
+  if char and not isBusy() then
+    for _, d in ipairs(drops) do
+      if now - d.at <= CAST_AFTER then logUse(char, d) end
+    end
+  end
+  drops = {}
+end
+
+-- The bags changed: anything consumable that went down next to a cast was used.
 local function bagsChanged(now)
   local fresh = countBags()
   local before = bagCounts
   bagCounts = fresh
-  if not before then return end
-  if now - lastSignal > USE_WINDOW or isBusy() then return end
-  local char = ledgerChar()
-  if not char then return end
+  if not before then
+    note("bags changed before the first count; skipped")
+    return
+  end
   local zone, kind, diff = instanceNow()
+  local recent = now - lastSignal <= USE_WINDOW
+  local kept = {}
+  for _, d in ipairs(drops) do
+    if now - d.at <= CAST_AFTER then kept[#kept + 1] = d end
+  end
+  drops = kept
   for id, was in pairs(before) do
     local left = fresh[id] or 0
     if left < was then
-      char.uses = char.uses or {}
-      push(char.uses, { t = time(), id = id, n = was - left, zone = zone, kind = kind, diff = diff }, USES_MAX)
-      rememberItem(id)
+      local d = { at = now, t = time(), id = id, n = was - left, zone = zone, kind = kind, diff = diff }
+      if isBusy() then
+        note(d.n .. "x item " .. id .. " left the bags with " .. busyNames() .. " open; not a use")
+      elseif recent then
+        local char = ledgerChar()
+        if char then logUse(char, d) end
+      else
+        note(d.n .. "x item " .. id .. " left the bags with no cast yet; waiting " .. CAST_AFTER .. "s for one")
+        drops[#drops + 1] = d
+      end
     end
   end
 end
@@ -716,6 +777,7 @@ end
 
 local function signal()
   lastSignal = GetTime and GetTime() or 0
+  castSeen(lastSignal)
 end
 
 local function hookLedger()
@@ -728,6 +790,10 @@ local function hookLedger()
   -- Vendor: the price shown is for `stack` items; buying `qty` costs that share of it.
   hook(G, "BuyMerchantItem", function(index, qty)
     local _, _, price, stack = safe(GetMerchantItemInfo, index)
+    if price == nil and C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+      local info = safe(C_MerchantFrame.GetItemInfo, index)
+      if type(info) == "table" then price, stack = info.price, info.stackCount end
+    end
     local id = itemIdFromLink(safe(GetMerchantItemLink, index))
     if not id or not price or price <= 0 then return end
     qty = qty or 1
@@ -764,7 +830,7 @@ local BUSY_EVENTS = {
   AUCTION_HOUSE_SHOW = { "ah", true }, AUCTION_HOUSE_CLOSED = { "ah", false },
 }
 
-local LEDGER_EVENTS = { "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED" }
+local LEDGER_EVENTS = { "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }
 
 -- Returns true when the event was the ledger's, so the main handler stops there.
 local function ledgerEvent(event, arg1)
@@ -782,7 +848,33 @@ local function ledgerEvent(event, arg1)
     busy[b[1]] = b[2]
     return true
   end
+  -- Newer clients close every vendor, mailbox, bank and auction window through
+  -- this one event, and a missed close must not hide uses for the rest of the session.
+  if event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+    busy = {}
+    return true
+  end
   return false
+end
+
+-- What the ledger can see, for /psense ledger.
+local function ledgerStatus()
+  local char = ledgerChar() or {}
+  local function has(name) return itemApi(name) and "yes" or "no" end
+  local merchantInfo = (C_MerchantFrame and type(C_MerchantFrame.GetItemInfo) == "function" and "C_MerchantFrame")
+    or (type(GetMerchantItemInfo) == "function" and "global") or "none"
+  local counted = 0
+  for _ in pairs(bagCounts or {}) do counted = counted + 1 end
+  local busyNow = busyNames()
+  return {
+    string.format("%d purchases, %d uses recorded for this character", #(char.buys or {}), #(char.uses or {})),
+    string.format("item info: GetItemInfo %s, GetItemInfoInstant %s; merchant info: %s",
+      has("GetItemInfo"), has("GetItemInfoInstant"), merchantInfo),
+    string.format("bags: %s consumable kinds counted; windows open: %s; last cast %.0fs ago",
+      bagCounts and tostring(counted) or "not counted yet", busyNow ~= "" and busyNow or "none",
+      (GetTime and GetTime() or 0) - lastSignal),
+    "trace " .. (trace and "on" or "off") .. " (/psense ledger trace)",
+  }
 end
 
 -- ------------------------------------------------------------------ events ---
@@ -956,6 +1048,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     -- The ledger's baselines: what is in the bags, and the gold on hand.
     pcall(function() bagCounts = countBags() end)
     lastMoney = safe(GetMoney)
+    -- A loading screen closes every window, whether or not its close event came.
+    busy = {}
   end
   if event == "PLAYER_ENTERING_WORLD" and arg1 then
     -- isInitialLogin: a pause from /combatlog lasts a session, not forever.
@@ -1053,6 +1147,11 @@ SlashCmdList["PORTALSTONESENSE"] = function(msg)
           or DB.logPaused and "off (paused by /combatlog)"
           or "off (turning it back on)")
     )
+    return
+  end
+  if msg == "ledger" or msg == "ledger trace" then
+    if msg == "ledger trace" then trace = not trace end
+    for _, line in ipairs(ledgerStatus()) do say(line) end
     return
   end
   if msg == "write" then

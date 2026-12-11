@@ -12,6 +12,13 @@ with their generated notes; this file records each stable release.
   snapshot, so each profession skill-up (every cooking craft, for instance) printed "Total time
   played" in chat. It now asks once at login, on level-up and at most every 15 minutes, and those
   answers are kept out of chat. Typing `/played` yourself still shows it. Addon 1.0.1.
+- **Consumable uses are recorded on WoW Forever.** Addon 1.1 logged purchases but no uses there.
+  It now finds item details through `C_Item` (the bare `GetItemInfo` globals are gone on that
+  client), accepts a cast event that arrives just after the bag change, and no longer lets a
+  vendor, mailbox, bank or auction window whose close event never came hide uses until the next
+  `/reload`. Vendor prices fall back to `C_MerchantFrame`. `/psense ledger` shows what the ledger
+  has recorded and what it can see; `/psense ledger trace` explains each bag change in chat.
+  Addon 1.1.1.
 
 ## [1.3.0] - unreleased
 
