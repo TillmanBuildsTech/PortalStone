@@ -19,6 +19,8 @@ with their generated notes; this file records each stable release.
   `/reload`. Vendor prices fall back to `C_MerchantFrame`. `/psense ledger` shows what the ledger
   has recorded and what it can see; `/psense ledger trace` explains each bag change in chat.
   Addon 1.1.1.
+- **Conjured food and water costs nothing on Raid costs.** A mage's Conjured Mineral Water has no
+  auction price, so each drink counted as unpriced. Items named "Conjured ..." now count as free.
 
 ## [1.3.0] - unreleased
 

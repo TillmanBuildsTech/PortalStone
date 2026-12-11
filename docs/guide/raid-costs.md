@@ -34,6 +34,8 @@ Two ways to price what you used, switched with **Price by**:
 - **Market now**: everything at today's lowest buyout from Auctionator, which is what replacing the
   stock would cost.
 
+Conjured food and water (from a mage) is free under both.
+
 The cards show the last run, the cost per boss kill, the total and, when you bought below today's
 prices, how much you saved. The chart has one bar per run, split into flasks, potions and runes,
 elixirs and food, and weapon oils. Filter to **Raids** or **Dungeons** at the top.
