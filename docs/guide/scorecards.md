@@ -11,6 +11,30 @@ records, and keeps grading as you play.
 
 ![The Scorecards page](../images/screens/scorecards.webp)
 
+Use it to:
+
+- **Hold yourself to a standard.** Grade every dungeon run on damage, deaths and clear time, and
+  watch your streak of gold runs.
+- **Run a raid roster.** Grade every member your log saw, each role against its own bar, night after
+  night, and spot who is rising or slipping.
+- **Track anything over a week.** Gold earned, quests done or any other addon number you track.
+
+## What it needs
+
+Nothing beyond the combat log for most scorecards: damage, healing, deaths, interrupts, boss kills
+and wipes all come from it. The PortalStone addon keeps logging switched on so no night is missed.
+Scorecards that read addon data, such as **Weekly gold**, need that value tracked first (see
+[Tracked](tracked.md)). Grading other raid members needs **advanced combat logging**, which the
+addon turns on for you (without the addon, tick it in the game's settings).
+
+## Quick start
+
+1. Open **Scorecards** under *Insights* and pick a template, such as **Dungeon DPS** or **Raid
+   roster by role**.
+2. Press **Suggest thresholds** to set the bars from your own history, or type your own.
+3. Press **Save and re-grade history**. Every past run, night or week is graded straight away, and
+   new ones are graded as you play.
+
 ## What a scorecard grades
 
 | Scored | Each grade covers | Who |
@@ -18,6 +42,9 @@ records, and keeps grading as you play.
 | Character | a session, a day, or a week | one of your characters, or each of them |
 | Dungeon runs | a run, or each boss fight in one | you |
 | Raids | a raid night (raids in one zone less than two hours apart), or each boss fight | you, or **every raid member your log saw** |
+
+**Only in** limits a scorecard to the places you name, such as `Stratholme, Scholomance` or
+`Molten Core`. Leave it empty to grade everywhere.
 
 A tier is met when all its checks pass (or any of them, if you choose). Tiers are tried best first,
 and the first one met is the grade. When none is met the grade is **No tier**, shown in grey.
@@ -52,7 +79,7 @@ shows one set of rules.
 | `dps`, `hps` | the same over the whole run, night or session |
 | `damageDone`, `healingDone`, `damageTaken`, `takenPerMin` | totals, and damage taken per minute |
 | `overhealPct` | share of your healing that was overheal, 0 to 100 |
-| `deaths`, `kills`, `interrupts`, `casts` | counts |
+| `deaths`, `kills`, `interrupts`, `casts` | counts (`kills` is killing blows) |
 | `durationS`, `engagedS` | time taken and time in combat, in seconds |
 | `timeVsAvg` | the run's time against your average for that place (last 20 runs), 100 = average |
 | `bossKills`, `wipes`, `encounters[]` | boss fights: each with `boss`, `success`, `durationS`, `dps`, `deaths` |
@@ -112,3 +139,5 @@ other players' numbers.
   grades; a line shows the tier over time.
 - **Compare cards** and anything else that reads series see each scorecard subject as
   `scorecard:<id>/<subject>`: the best tier is the number of tiers, the next one less, no tier 0.
+
+[← Dashboards](dashboards.md) · [Instance costs →](instance-costs.md)

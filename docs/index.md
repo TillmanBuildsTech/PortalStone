@@ -12,6 +12,15 @@ upload.</p>
 ![A tour of PortalStone: the Sessions page, one session's detail, Runs, PvP, People, a dashboard, a tracked gold chart, and the phone layout](images/demo.gif)
 
 New here? Start with **[Getting started](guide/getting-started.md)**. It takes about five minutes.
+Then see **[what the addon adds](guide/the-addon.md)**: install it once and everything below fills
+itself in, with no other addon and nothing to configure.
+
+## For raiders
+
+<div class="cards">
+  <a href="guide/instance-costs.html"><b>Instance costs</b><span>The gold each dungeon, raid or battleground run took in flasks, potions, food and oils, per run and per boss kill</span></a>
+  <a href="guide/scorecards.html"><b>Scorecards</b><span>Set gold, silver and bronze bars and see every run, raid night or raid member graded</span></a>
+</div>
 
 ## The pages
 
@@ -21,11 +30,14 @@ New here? Start with **[Getting started](guide/getting-started.md)**. It takes a
   <a href="guide/pvp.html"><b>PvP</b><span>Who killed you, who you killed, and your K/D</span></a>
   <a href="guide/people.html"><b>People</b><span>Everyone you have grouped with, and how often</span></a>
   <a href="guide/dashboards.html"><b>Dashboards</b><span>Your own views: drag, resize and pick the chart</span></a>
-  <a href="guide/instance-costs.html"><b>Instance costs</b><span>The gold each dungeon, raid and battleground cost you in consumables</span></a>
+  <a href="guide/scorecards.html"><b>Scorecards</b><span>Tiers you define, graded on every run, night or week</span></a>
+  <a href="guide/instance-costs.html"><b>Instance costs</b><span>Consumable gold spent per dungeon, raid and battleground run</span></a>
   <a href="guide/tracked.html"><b>Tracked</b><span>Values you follow over time, such as gold or level</span></a>
   <a href="guide/addons.html"><b>Addons</b><span>What your addons saved, and which numbers you can track</span></a>
+  <a href="guide/queries.html"><b>Queries</b><span>Your own logic over any addon's data, kept as history</span></a>
   <a href="guide/sensor.html"><b>Sensor</b><span>Each character's spec, gear, stats, gold and played time</span></a>
   <a href="guide/connect-a-phone.html"><b>Connect a phone</b><span>Open PortalStone on your phone over Wi-Fi</span></a>
+  <a href="guide/appearance.html"><b>Appearance</b><span>A colour theme or your own wallpaper behind every page</span></a>
   <a href="guide/diagnostics.html"><b>Diagnostics</b><span>Scan health, log errors and updates</span></a>
 </div>
 

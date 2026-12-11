@@ -61,4 +61,4 @@ is how many entries were added up to make that reading, usually 1.
 
 Tracked values can also be added as cards on your [Dashboards](dashboards.md).
 
-[← Dashboards](dashboards.md) · [Addons →](addons.md)
+[← Instance costs](instance-costs.md) · [Addons →](addons.md)

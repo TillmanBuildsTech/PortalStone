@@ -2,6 +2,7 @@
   pages:
     - { title: Home, url: / }
     - { title: Getting started, url: /guide/getting-started.html }
+    - { title: What the addon adds, url: /guide/the-addon.html }
 - section: Play
   pages:
     - { title: Sessions, url: /guide/sessions.html }

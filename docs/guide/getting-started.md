@@ -20,7 +20,8 @@ They are also the **Get the app** and **Get the addon** buttons at the top of ev
 
 ## 2. Install the addon
 
-The combat log has no record of your talents, gear, professions or gold. The addon saves those, and
+The combat log has no record of your talents, gear, professions, gold or the consumables you buy and
+use. The addon saves those, and
 keeps combat logging switched on so you never lose a session.
 
 1. Close the game.
@@ -28,8 +29,9 @@ keeps combat logging switched on so you never lose a session.
 3. Check that `AddOns\PortalStone\PortalStone.toc` now exists.
 4. Start the game and make sure **PortalStone Sensor** is ticked in the AddOns list.
 
-Skipping the addon? Then type `/combatlog` each time you log in. Sessions still work, but the
-[Sensor](sensor.md) page and per-character gold do not.
+Skipping the addon? Then type `/combatlog` each time you log in. Sessions still work, but
+[Instance costs](instance-costs.md), the [Sensor](sensor.md) page and per-character gold do not. See
+[what the addon adds](the-addon.md).
 
 ## 3. Install the app
 
@@ -61,6 +63,7 @@ of combat. Log out or `/reload` once to fill in the [Sensor](sensor.md) page.
 | `/psense newlog` | Start a new combat log file, for example before a raid you want to upload |
 | `/psense log off` | Stop the addon keeping combat logging on |
 | `/psense log on` | Resume it |
+| `/psense ledger` | Show the purchases and consumable uses recorded for this character |
 
 If you use another addon that only logs inside instances, such as AutoCombatLogger, turn it off.
 
@@ -71,4 +74,4 @@ PortalStone shows a banner when a new version is out. Click **Update & restart**
 will not start, the old one is put back, and your history carries over either way. To update the
 addon, close the game and unzip the new version over the old one.
 
-[← Home](../index.md) · [Sessions →](sessions.md)
+[← Home](../index.md) · [What the addon adds →](the-addon.md)
