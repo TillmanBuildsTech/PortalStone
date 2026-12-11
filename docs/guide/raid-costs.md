@@ -8,6 +8,8 @@ title: Raid costs
 elixirs, food and weapon oils you used in each run and prices them, so you can see the gold a raid
 night took, per boss kill, and how it moves over the weeks.
 
+![The Raid costs page](../images/screens/raid-costs.webp)
+
 ## What it needs
 
 - **The PortalStone Sensor addon, 1.1 or newer.** It now keeps two short logs: what you buy from
@@ -39,6 +41,8 @@ elixirs and food, and weapon oils. Filter to **Raids** or **Dungeons** at the to
 Open a run to see each item used, what it cost, the cost of each boss pull (potions and runes used
 during the fight; flasks, elixirs, food and oils sit under **between pulls**), and the purchases
 they came from.
+
+![One run's costs](../images/screens/raid-costs-run.webp)
 
 ## What counts as a use
 
