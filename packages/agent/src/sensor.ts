@@ -111,6 +111,35 @@ export interface SensorCharacter {
   money: number | null;
   group: SensorGroupMember[];
   history: SensorHistoryEntry[];
+  /** what this character bought, oldest first: the ledger's purchase log */
+  buys: SensorBuy[];
+  /** consumables that left the bags right after a cast, oldest first */
+  uses: SensorUse[];
+}
+
+/** One purchase: `copper` is what the whole `count` cost. */
+export interface SensorBuy {
+  atMs: number;
+  itemId: number;
+  count: number;
+  copper: number;
+  source: 'vendor' | 'ah' | string;
+}
+
+/** One use: the instance is the client's own name for it, and its type (`raid`, `party`, `none`). */
+export interface SensorUse {
+  atMs: number;
+  itemId: number;
+  count: number;
+  zone: string | null;
+  kind: string | null;
+  difficulty: number | null;
+}
+
+/** An item the ledger has seen, by id: its name and consumable subclass (1 potion, 3 flask...). */
+export interface SensorItem {
+  name: string | null;
+  subclass: number | null;
 }
 
 export interface SensorRead {
@@ -123,6 +152,8 @@ export interface SensorRead {
   state: 'ok' | 'missing' | 'empty' | 'unreadable';
   reason?: string;
   chars: SensorCharacter[];
+  /** item names and subclasses the ledger recorded, across every account */
+  items: Map<number, SensorItem>;
   warnings: string[];
 }
 
@@ -292,7 +323,56 @@ function readCharacter(key: string, char: LuaValue, account: string): SensorChar
     money: num(get(char, 'money')),
     group,
     history: history.sort((a, b) => (a.atMs ?? 0) - (b.atMs ?? 0)),
+    buys: readBuys(char),
+    uses: readUses(char),
   };
+}
+
+function readBuys(char: LuaValue): SensorBuy[] {
+  const out: SensorBuy[] = [];
+  for (const [, b] of entries(get(char, 'buys'))) {
+    if (!isTable(b)) continue;
+    const atMs = ms(get(b, 't'));
+    const itemId = num(get(b, 'id'));
+    const copper = num(get(b, 'c'));
+    if (atMs === null || itemId === null || copper === null || copper < 0) continue;
+    const count = num(get(b, 'n')) ?? 1;
+    if (count <= 0) continue;
+    out.push({ atMs, itemId, count, copper, source: str(get(b, 'src')) ?? 'unknown' });
+  }
+  return out.sort((a, b) => a.atMs - b.atMs);
+}
+
+function readUses(char: LuaValue): SensorUse[] {
+  const out: SensorUse[] = [];
+  for (const [, u] of entries(get(char, 'uses'))) {
+    if (!isTable(u)) continue;
+    const atMs = ms(get(u, 't'));
+    const itemId = num(get(u, 'id'));
+    if (atMs === null || itemId === null) continue;
+    const count = num(get(u, 'n')) ?? 1;
+    if (count <= 0) continue;
+    out.push({
+      atMs,
+      itemId,
+      count,
+      zone: str(get(u, 'zone')),
+      kind: str(get(u, 'kind')),
+      difficulty: num(get(u, 'diff')),
+    });
+  }
+  return out.sort((a, b) => a.atMs - b.atMs);
+}
+
+function readItems(db: LuaValue, into: Map<number, SensorItem>): void {
+  for (const [k, v] of entries(get(db, 'items'))) {
+    const id = typeof k === 'number' ? k : Number(k);
+    if (!Number.isInteger(id) || !isTable(v)) continue;
+    const name = str(get(v, 'name'));
+    const subclass = num(get(v, 'sub'));
+    const known = into.get(id);
+    into.set(id, { name: name ?? known?.name ?? null, subclass: subclass ?? known?.subclass ?? null });
+  }
 }
 
 /**
@@ -304,9 +384,11 @@ function readCharacter(key: string, char: LuaValue, account: string): SensorChar
  */
 export function readSensor(installs: InstallInfo[]): SensorRead {
   const files = listAddons(installs).filter((f) => f.file.toLowerCase() === SENSOR_FILE.toLowerCase());
-  if (files.length === 0) return { file: null, files: [], skipped: [], state: 'missing', chars: [], warnings: [] };
+  if (files.length === 0)
+    return { file: null, files: [], skipped: [], state: 'missing', chars: [], items: new Map(), warnings: [] };
 
   const chars: SensorCharacter[] = [];
+  const items = new Map<number, SensorItem>();
   const warnings: string[] = [];
   const failures: { state: 'empty' | 'unreadable'; reason: string }[] = [];
   for (const file of files) {
@@ -329,6 +411,7 @@ export function readSensor(installs: InstallInfo[]): SensorRead {
       if (!isTable(value)) continue;
       chars.push(readCharacter(String(key), value, file.account));
     }
+    readItems(global.value, items);
   }
 
   // listAddons is newest first, so this is the most recent flush of any account.
@@ -337,11 +420,11 @@ export function readSensor(installs: InstallInfo[]): SensorRead {
   if (chars.length === 0 && failures.length === files.length) {
     // Nothing usable anywhere: report the worst state, so a broken file is not shown as "empty".
     const bad = failures.find((f) => f.state === 'unreadable') ?? failures[0]!;
-    return { file, files, skipped: [], state: bad.state, reason: bad.reason, chars, warnings };
+    return { file, files, skipped: [], state: bad.state, reason: bad.reason, chars, items, warnings };
   }
   // One account readable and another broken still shows what can be shown, with the reason kept.
   const skipped = failures.filter((f) => f.state === 'unreadable').map((f) => f.reason);
-  return { file, files, skipped, state: 'ok', chars, warnings };
+  return { file, files, skipped, state: 'ok', chars, items, warnings };
 }
 
 // ------------------------------------------------------------- tracked data ---

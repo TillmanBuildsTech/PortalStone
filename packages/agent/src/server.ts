@@ -20,6 +20,7 @@ import { renderHome } from './ui/pages/home';
 import { renderSession } from './ui/pages/session';
 import { renderRun } from './ui/pages/run';
 import { renderRuns } from './ui/pages/runs';
+import { renderCostRun, renderCosts } from './ui/pages/costs';
 import { renderPvp } from './ui/pages/pvp';
 import { renderPeople, renderPerson } from './ui/pages/people';
 import { renderDiagnostics } from './ui/pages/diagnostics';
@@ -228,6 +229,10 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   },
   '/assets/scorecard.css': {
     file: shippedAsset('scorecard.css') ?? fileURLToPath(new URL('./ui/assets/scorecard.css', import.meta.url)),
+    type: 'text/css; charset=utf-8',
+  },
+  '/assets/costs.css': {
+    file: shippedAsset('costs.css') ?? fileURLToPath(new URL('./ui/assets/costs.css', import.meta.url)),
     type: 'text/css; charset=utf-8',
   },
   '/assets/dashboard.css': {
@@ -961,6 +966,23 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
         case '/sensor':
           body = renderSensor(ctx);
           break;
+
+        case '/costs':
+          body = renderCosts(ctx, { kind: url.searchParams.get('kind'), basis: url.searchParams.get('basis') });
+          break;
+        case '/costs/run': {
+          const html = renderCostRun(
+            ctx,
+            url.searchParams.get('run') ?? '',
+            url.searchParams.get('who') ?? '',
+            url.searchParams.get('basis'),
+          );
+          if (html === null) {
+            status = 404;
+            body = notFound('No such run cost. The run may have no consumables logged.');
+          } else body = html;
+          break;
+        }
 
         case '/tracked':
           body = renderTracked(ctx, { who: url.searchParams.get('who'), id: url.searchParams.get('id') });

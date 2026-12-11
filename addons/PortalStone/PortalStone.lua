@@ -23,7 +23,9 @@ Rules this file follows, because the app depends on them:
   * It never writes while the player is in combat (talent and equipment events
     fire there, and poking the API mid-fight is noise). A snapshot is deferred to
     the next out-of-combat tick instead of dropped. Money is the exception: it
-    is one cheap read, saved on every change.
+    is one cheap read, saved on every change. So is the ledger (purchases and
+    consumables used), which has to see a potion drunk mid-fight: it only
+    counts the bags and appends a line, no snapshot.
   * It is push, not poll: the game flushes SavedVariables on logout and /reload,
     which is exactly the cadence PortalStone samples at.
   * `history` keeps the last HISTORY_MAX spec observations, because a respec
@@ -539,6 +541,250 @@ local function recordZone()
   DB.updated = char.meta.updated
 end
 
+-- ----------------------------------------------------------------- ledger ---
+--
+-- Two short logs the app turns into "what did that raid cost me": what you
+-- bought (and for how much), and which consumables left your bags, when, and
+-- in which instance. Nothing here needs another addon, and nothing here scans
+-- the auction house: prices beyond what you paid come from whatever auction
+-- addon the player already runs, read by the app.
+--
+--   char.buys = { { t = time(), id = itemID, n = count, c = copper, src = "vendor"|"ah" }, ... }
+--   char.uses = { { t = time(), id = itemID, n = count, zone = name, kind = "raid"|"party"|..., diff = id }, ... }
+--   DB.items[itemID] = { name = "Major Mana Potion", sub = subclassID }
+--
+-- A purchase is written only once the gold has actually left: a click starts
+-- a pending purchase and the next drop in money confirms it (a full bag or a
+-- lost bid never shows up as spent gold). A use is a consumable count going
+-- down in the bags within a moment of the player casting or using an item,
+-- with no vendor, mailbox, bank or trade window open, so selling, mailing or
+-- banking a potion is not a use.
+
+local BUYS_MAX = 400
+local USES_MAX = 1500
+local CONSUMABLE = 0 -- item class: potions, elixirs, flasks, food, scrolls, oils, bandages, runes
+local USE_WINDOW = 3 -- seconds between a cast and the bag change it caused
+local PENDING_FOR = 10 -- seconds a click waits for the gold to move
+
+local bagCounts = nil -- itemID -> count, consumables only
+local lastSignal = -100 -- GetTime() of the player's last cast or item use
+local busy = {} -- open windows that move items without using them
+local pending = {} -- purchases clicked but not yet paid for
+local lastMoney = nil
+
+local function ledgerChar()
+  local key = charKey()
+  local char = key and DB.chars[key]
+  if type(char) ~= "table" then return nil end
+  return char
+end
+
+local function push(list, entry, max)
+  list[#list + 1] = entry
+  while #list > max do table.remove(list, 1) end
+end
+
+local function itemIdFromLink(link)
+  if type(link) ~= "string" then return nil end
+  local id = string.match(link, "item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+-- classID and subclassID, from the instant lookup when the client has it,
+-- else GetItemInfo's 12th and 13th returns (past what safe() passes on).
+local function itemClass(id)
+  local _, _, _, _, _, classID, subID = safe(GetItemInfoInstant, id)
+  if classID == nil and type(GetItemInfo) == "function" then
+    local ok, _, _, _, _, _, _, _, _, _, _, _, c, s = pcall(GetItemInfo, id)
+    if ok then classID, subID = c, s end
+  end
+  return classID, subID
+end
+
+local function rememberItem(id)
+  if not id then return end
+  DB.items = DB.items or {}
+  local known = DB.items[id]
+  if type(known) == "table" and known.name then return end
+  local name = safe(GetItemInfo, id)
+  local _, sub = itemClass(id)
+  if name or sub then DB.items[id] = { name = name, sub = sub } end
+end
+
+local function isConsumable(id)
+  local classID = itemClass(id)
+  -- A client with no class lookup at all counts everything; the cast check still guards uses.
+  return classID == nil or classID == CONSUMABLE
+end
+
+local function containerSlots(bag)
+  if C_Container and C_Container.GetContainerNumSlots then return safe(C_Container.GetContainerNumSlots, bag) or 0 end
+  return safe(GetContainerNumSlots, bag) or 0
+end
+
+local function containerItem(bag, slot)
+  if C_Container and C_Container.GetContainerItemInfo then
+    local info = safe(C_Container.GetContainerItemInfo, bag, slot)
+    if type(info) == "table" then return info.itemID, info.stackCount end
+    return nil
+  end
+  local _, count, _, _, _, _, link, _, _, id = safe(GetContainerItemInfo, bag, slot)
+  return id or itemIdFromLink(link), count
+end
+
+local function countBags()
+  local counts = {}
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for slot = 1, containerSlots(bag) do
+      local id, count = containerItem(bag, slot)
+      if id and isConsumable(id) then counts[id] = (counts[id] or 0) + (count or 1) end
+    end
+  end
+  return counts
+end
+
+local function isBusy()
+  for _, open in pairs(busy) do
+    if open then return true end
+  end
+  return false
+end
+
+local function instanceNow()
+  local name, kind, diff = safe(GetInstanceInfo)
+  if not name or kind == nil then return nil, nil, nil end
+  return name, kind, diff
+end
+
+-- The bags changed: anything consumable that went down right after a cast was used.
+local function bagsChanged(now)
+  local fresh = countBags()
+  local before = bagCounts
+  bagCounts = fresh
+  if not before then return end
+  if now - lastSignal > USE_WINDOW or isBusy() then return end
+  local char = ledgerChar()
+  if not char then return end
+  local zone, kind, diff = instanceNow()
+  for id, was in pairs(before) do
+    local left = fresh[id] or 0
+    if left < was then
+      char.uses = char.uses or {}
+      push(char.uses, { t = time(), id = id, n = was - left, zone = zone, kind = kind, diff = diff }, USES_MAX)
+      rememberItem(id)
+    end
+  end
+end
+
+local function expectPurchase(id, n, copper, src)
+  if not id then return end
+  pending[#pending + 1] = { id = id, n = n or 1, c = copper, src = src, at = GetTime and GetTime() or 0 }
+end
+
+-- Gold went down: pay off the oldest pending purchases it covers.
+local function moneyChanged(now)
+  local money = safe(GetMoney)
+  local before = lastMoney
+  lastMoney = money
+  if not money or not before or money >= before then return end
+  local spent = before - money
+  local char = ledgerChar()
+  local kept = {}
+  for _, p in ipairs(pending) do
+    if now - p.at > PENDING_FOR then
+      -- too old: the click never turned into a purchase
+    elseif char and spent > 0 and (p.c == nil or p.c <= spent + p.n) then
+      -- A commodity purchase only learns its total when the gold moves; a vendor's
+      -- per-item rounding can be a copper off the stack price, so the drop wins.
+      local cost = math.min(p.c or spent, spent)
+      char.buys = char.buys or {}
+      push(char.buys, { t = time(), id = p.id, n = p.n, c = cost, src = p.src }, BUYS_MAX)
+      rememberItem(p.id)
+      spent = spent - cost
+    else
+      kept[#kept + 1] = p
+    end
+  end
+  pending = kept
+end
+
+local function hook(tbl, name, fn)
+  if type(tbl) == "table" and type(tbl[name]) == "function" and type(hooksecurefunc) == "function" then
+    pcall(hooksecurefunc, tbl, name, fn)
+  end
+end
+
+local function signal()
+  lastSignal = GetTime and GetTime() or 0
+end
+
+local function hookLedger()
+  local G = _G or {}
+  -- Using an item from the bags (the cast event covers action-bar use).
+  hook(G, "UseContainerItem", signal)
+  if C_Container then hook(C_Container, "UseContainerItem", signal) end
+  hook(G, "UseItemByName", signal)
+
+  -- Vendor: the price shown is for `stack` items; buying `qty` costs that share of it.
+  hook(G, "BuyMerchantItem", function(index, qty)
+    local _, _, price, stack = safe(GetMerchantItemInfo, index)
+    local id = itemIdFromLink(safe(GetMerchantItemLink, index))
+    if not id or not price or price <= 0 then return end
+    qty = qty or 1
+    stack = (stack and stack > 0) and stack or 1
+    expectPurchase(id, qty, math.floor(price * qty / stack + 0.5), "vendor")
+  end)
+
+  -- Classic auction house: only a buyout is a purchase at the moment of the click.
+  hook(G, "PlaceAuctionBid", function(list, index, bid)
+    local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = pcall(GetAuctionItemInfo, list, index)
+    if not ok or not id or not buyout or buyout <= 0 or not bid or bid < buyout then return end
+    expectPurchase(id, count or 1, bid, "ah")
+  end)
+
+  -- Modern auction house: single auctions by id, and commodities by item and quantity.
+  if C_AuctionHouse then
+    hook(C_AuctionHouse, "PlaceBid", function(auctionID, bid)
+      local info = safe(C_AuctionHouse.GetAuctionInfoByID, auctionID)
+      if type(info) ~= "table" or type(info.itemKey) ~= "table" then return end
+      if not info.buyoutAmount or not bid or bid < info.buyoutAmount then return end
+      expectPurchase(info.itemKey.itemID, info.quantity or 1, bid, "ah")
+    end)
+    hook(C_AuctionHouse, "ConfirmCommoditiesPurchase", function(id, qty)
+      expectPurchase(id, qty or 1, nil, "ah")
+    end)
+  end
+end
+
+local BUSY_EVENTS = {
+  MERCHANT_SHOW = { "merchant", true }, MERCHANT_CLOSED = { "merchant", false },
+  MAIL_SHOW = { "mail", true }, MAIL_CLOSED = { "mail", false },
+  BANKFRAME_OPENED = { "bank", true }, BANKFRAME_CLOSED = { "bank", false },
+  TRADE_SHOW = { "trade", true }, TRADE_CLOSED = { "trade", false },
+  AUCTION_HOUSE_SHOW = { "ah", true }, AUCTION_HOUSE_CLOSED = { "ah", false },
+}
+
+local LEDGER_EVENTS = { "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED" }
+
+-- Returns true when the event was the ledger's, so the main handler stops there.
+local function ledgerEvent(event, arg1)
+  local now = GetTime and GetTime() or 0
+  if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    if arg1 == "player" then signal() end
+    return true
+  end
+  if event == "BAG_UPDATE_DELAYED" then
+    bagsChanged(now)
+    return true
+  end
+  local b = BUSY_EVENTS[event]
+  if b then
+    busy[b[1]] = b[2]
+    return true
+  end
+  return false
+end
+
 -- ------------------------------------------------------------------ events ---
 
 -- ---------------------------------------------------------- combat logging ---
@@ -686,6 +932,9 @@ frame:RegisterEvent("ZONE_CHANGED_INDOORS")
 -- Newer clients refuse an event name they do not know, so these are tried.
 pcall(frame.RegisterEvent, frame, "TRAIT_CONFIG_UPDATED") -- talents on WoW Forever
 pcall(frame.RegisterEvent, frame, "SKILL_LINES_CHANGED") -- professions, which load late
+-- The ledger: purchases and consumable use.
+for _, e in ipairs(LEDGER_EVENTS) do pcall(frame.RegisterEvent, frame, e) end
+for e in pairs(BUSY_EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "ADDON_LOADED" then
@@ -698,8 +947,15 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     DB.schema = SCHEMA
     DB.chars = DB.chars or {}
     hookCombatLogCommand()
+    hookLedger()
     want("load", 2)
     return
+  end
+  if ledgerEvent(event, arg1) then return end
+  if event == "PLAYER_ENTERING_WORLD" then
+    -- The ledger's baselines: what is in the bags, and the gold on hand.
+    pcall(function() bagCounts = countBags() end)
+    lastMoney = safe(GetMoney)
   end
   if event == "PLAYER_ENTERING_WORLD" and arg1 then
     -- isInitialLogin: a pause from /combatlog lasts a session, not forever.
@@ -723,6 +979,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     return
   end
   if event == "PLAYER_MONEY" then
+    moneyChanged(GetTime and GetTime() or 0)
     -- Before the first snapshot there is no entry yet: ask for one.
     if not recordMoney() then want("money", 1) end
     return

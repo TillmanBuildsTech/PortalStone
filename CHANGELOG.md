@@ -13,6 +13,21 @@ with their generated notes; this file records each stable release.
   played" in chat. It now asks once at login, on level-up and at most every 15 minutes, and those
   answers are kept out of chat. Typing `/played` yourself still shows it. Addon 1.0.1.
 
+## [1.3.0] - unreleased
+
+Raid costs: what each raid or dungeon run cost in consumables.
+
+### Highlights
+
+- **Raid costs** (new page under Insights): every raid and dungeon run with the gold its flasks,
+  potions, elixirs, food and weapon oils cost, a bar per run split by group, cost per boss kill, and
+  one page per run with each item, each boss pull and the purchases it came from. Price by what you
+  paid (oldest purchase first) or by the market now.
+- **Sensor addon 1.1** logs vendor and auction house purchases with what you paid, and consumables
+  you use with the instance they were used in. No other addon is needed.
+- **Auctionator prices** are read when it is installed (its packed price database), for the market
+  price and for items you have no purchase for.
+
 ## [1.2.0] - unreleased
 
 Scorecards: set the bar for gold, silver and bronze, and see every run, raid night or week graded
