@@ -27,6 +27,9 @@ with their generated notes; this file records each stable release.
   battleground are counted as a run, with a **Battlegrounds** filter beside Raids and Dungeons.
 - **Conjured food and water costs nothing on Instance costs.** A mage's Conjured Mineral Water has no
   auction price, so each drink counted as unpriced. Items named "Conjured ..." now count as free.
+- **"Share of spell" no longer reads 100% on every row.** In the casts by spell and rank table, the
+  column only appears when a spell was cast from two or more ids (ranks), and only those spells
+  fill it in.
 
 ## [1.3.0] - unreleased
 

@@ -83,20 +83,28 @@ export function castsByRankTable(opts: {
     .map(([name, list]) => ({ name, list: [...list].sort((a, b) => b.amount - a.amount), total: list.reduce((a, r) => a + r.amount, 0) }))
     .sort((a, b) => b.total - a.total);
 
+  // "Share of spell" only says something when a spell was cast from more than one id (rank). In a
+  // short run most spells have a single id, where the share would read 100% on every row, so the
+  // column shows only when some spell has two or more ids, and single-id rows leave it blank.
+  const multiRank = ordered.some((g) => g.list.length > 1);
+
   const body = ordered.flatMap(({ name, list, total }) =>
-    list.map(
-      (r) => `<tr>
+    list.map((r) => {
+      const share = multiRank
+        ? `<td>${list.length > 1 ? `${pct(r.amount, total)}${meter(r.amount / Math.max(total, 1), 'damage')}` : ''}</td>`
+        : '';
+      return `<tr>
         <td class="l">${esc(name)}</td>
         <td>${num(r.spell_id)}</td>
         <td>${num(r.amount)}</td>
-        <td>${pct(r.amount, total)}${meter(r.amount / Math.max(total, 1), 'damage')}</td>
+        ${share}
         <td>${opts.averages.has(r.spell_id) ? num(opts.averages.get(r.spell_id)!) : '—'}</td>
-      </tr>`,
-    ),
+      </tr>`;
+    }),
   );
 
   return `<div class="scroll"><table><thead><tr><th class="l">spell</th><th>id</th><th>casts</th>
-    <th>share of spell</th><th>avg</th></tr></thead><tbody>${body.join('')}</tbody></table></div>`;
+    ${multiRank ? '<th>share of spell</th>' : ''}<th>avg</th></tr></thead><tbody>${body.join('')}</tbody></table></div>`;
 }
 
 /**
