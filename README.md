@@ -25,7 +25,7 @@ Your data stays on your computer: no account, no upload. Free and open source un
 installing PortalStone and every page of the app, with screenshots.
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="A tour of PortalStone: the Sessions page, one session's detail, Runs, PvP, People, a dashboard, a tracked gold chart, and the phone layout" width="960">
+  <img src="docs/images/demo.gif" alt="A tour of PortalStone: the Sessions page, a raid session, Runs, Instance costs for a raid run, the Dungeon DPS and Raid roster scorecards, a dashboard, a tracked gold chart, and the phone layout" width="960">
 </p>
 
 ## Install the addon and it all just works
