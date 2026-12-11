@@ -81,6 +81,39 @@ A player installs it by unzipping into `World of Warcraft\_<flavor>_\Interface\A
 The app does not update the addon: it is read-only toward the game folder, so a new addon version is
 a manual re-download, same as any other WoW addon.
 
+## The addon on CurseForge
+
+The addon is also published on CurseForge, under **its own version**: the `## Version:` line of
+`addons/PortalStone/PortalStone.toc`, not the app's release number. Players then see an update only
+when the addon itself changed. (The GitHub download keeps the app's number, as above.)
+
+To ship a new addon version:
+
+1. Bump `## Version:` in `PortalStone.toc`.
+2. Add a `## [x.y.z]` section for it to `addons/PortalStone/CHANGELOG.md`. CurseForge requires a
+   changelog with every file, and a test fails without one.
+3. When the client patch changes, update `## Interface:` (Forever 1.60.1 is `16001`). The upload
+   looks the game version up from that number.
+
+The `curseforge` job in `release.yml` runs on every push to `main` or `release/**`, after the same
+gates as a release. If the `addon-v<version>` tag does not exist yet it runs
+`scripts/curseforge-upload.mjs`, which packages the addon (`npm run addon:package -- --own-version`
+gives `dist/PortalStone-<version>.zip`, a `PortalStone/` folder at the zip root) and uploads it
+with that changelog. It then tags the commit `addon-v<version>`, so the version is uploaded once.
+A version with `alpha` or `beta` in it goes up as that release type.
+
+It needs, in the repository settings under **Secrets and variables → Actions**:
+
+- the secret `CURSEFORGE_API_TOKEN`, made at <https://authors.curseforge.com/#/settings/api-tokens>
+- the variable `CURSEFORGE_PROJECT_ID`, the number on the project page's "About Project" panel
+
+Without them the job notes that it skipped and passes. To check what would be sent:
+`node scripts/curseforge-upload.mjs --dry`.
+
+The project page text lives in `addons/curseforge/DESCRIPTION.md` and the 400×400 avatar in
+`addons/curseforge/avatar-400.png`. CurseForge does not read them from the repository: paste and
+upload them by hand when they change.
+
 ## How updates reach users
 
 A running service checks the public releases API

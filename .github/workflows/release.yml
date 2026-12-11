@@ -231,3 +231,54 @@ jobs:
               --title "Latest downloads" --notes "$NOTES"
           fi
           gh release upload downloads PortalStone-Setup.exe PortalStone-addon.zip --clobber
+
+  # The in-game addon on CurseForge, under its own version (the .toc's "## Version:"), so players
+  # only get an update when the addon changed. Runs after the same gates as a release; uploads a
+  # version once, then tags the commit addon-v<version> so later runs skip it. Does nothing until
+  # the repository has the CURSEFORGE_API_TOKEN secret and the CURSEFORGE_PROJECT_ID variable.
+  curseforge:
+    needs: [build, windows-smoke, virus-scan]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the addon-v<version> tag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Decide whether this addon version is new
+        id: check
+        env:
+          HAS_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN != '' }}
+          PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: |
+          VERSION=$(sed -n 's/^## Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' addons/PortalStone/PortalStone.toc | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$HAS_TOKEN" != "true" || -z "$PROJECT_ID" ]]; then
+            echo "::notice::CurseForge upload skipped: set the CURSEFORGE_API_TOKEN secret and CURSEFORGE_PROJECT_ID variable to enable it."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/addon-v$VERSION" > /dev/null; then
+            echo "Addon $VERSION is already on CurseForge (tag addon-v$VERSION)."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload to CurseForge
+        if: steps.check.outputs.upload == 'true'
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: node scripts/curseforge-upload.mjs
+
+      - name: Tag the uploaded version
+        if: steps.check.outputs.upload == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/addon-v$VERSION" -f sha="$GITHUB_SHA"
