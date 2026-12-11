@@ -95,7 +95,7 @@ export function renderCosts(ctx: Ctx, opts: CostsOptions = {}): string {
   const sum = totals.reduce((n, r) => n + r.t.copper, 0);
   const kills = totals.reduce((n, r) => n + r.t.kills, 0);
   const last = totals[0];
-  const saved = data.chars.reduce((n, c) => n + c.runs.reduce((m, r) => m + savings(r), 0), 0);
+  const saved = rows.reduce((n, r) => n + savings(r.run), 0);
 
   const lead = last
     ? [
@@ -105,7 +105,10 @@ export function renderCosts(ctx: Ctx, opts: CostsOptions = {}): string {
           hint: last.t.kills ? `${plural(last.t.kills, 'boss', 'bosses')}` : undefined,
           lead: true,
         },
-        { k: 'Per boss kill', v: kills ? gold(Math.round(sum / kills)) : '—', hint: kills ? `${num(kills)} kills` : 'no kills logged' },
+        // Battlegrounds (and runs with no log) have no boss kills: the average run says more there.
+        kills
+          ? { k: 'Per boss kill', v: gold(Math.round(sum / kills)), hint: `${num(kills)} kills` }
+          : { k: 'Per run', v: gold(Math.round(sum / totals.length)), hint: 'no boss kills logged' },
         { k: `Total · ${plural(totals.length, 'run')}`, v: gold(sum), hint: `avg ${quantity(Math.round(sum / totals.length), 'copper')}` },
         ...(basis === 'paid' && saved > 0 ? [{ k: 'Paid under market', v: gold(saved), hint: 'vs buying it today' }] : []),
       ]
