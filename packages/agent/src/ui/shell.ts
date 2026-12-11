@@ -90,7 +90,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { key: 'dashboards', href: '/dashboards', label: 'Dashboards', short: 'Boards' },
       { key: 'scorecards', href: '/scorecards', label: 'Scorecards', short: 'Scores' },
-      { key: 'costs', href: '/costs', label: 'Raid costs', short: 'Costs' },
+      { key: 'costs', href: '/costs', label: 'Instance costs', short: 'Costs' },
       { key: 'tracked', href: '/tracked', label: 'Tracked' },
     ],
   },

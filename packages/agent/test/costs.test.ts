@@ -1,5 +1,5 @@
 /**
- * Raid costs: Auctionator's packed prices, matching uses to purchases, gathering them into runs,
+ * Instance costs: Auctionator's packed prices, matching uses to purchases, gathering them into runs,
  * and the pages that show it.
  */
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
@@ -173,12 +173,14 @@ describe('gathering uses into runs', () => {
         use(T0 + 4 * H, 1, 1, 'party', 'Stratholme'),
         use(T0 + 5 * H, 1, 1, 'raid', 'Molten Core'),
         use(T0 + 6 * H, 1, 1, 'none', 'Orgrimmar'),
+        use(T0 + 7 * H, 1, 1, 'pvp', 'Warsong Gulch'),
       ],
       [],
       () => 10,
     );
     const runs = groupRuns(priced, []);
     expect(runs.map((r) => [r.zone, r.kind, r.uses.length])).toEqual([
+      ['Warsong Gulch', 'battleground', 1],
       ['Molten Core', 'raid', 1],
       ['Stratholme', 'dungeon', 1],
       ['Stratholme', 'dungeon', 2],
@@ -278,7 +280,7 @@ function storeWithRaid(): Store {
   return store;
 }
 
-describe('Raid costs pages', () => {
+describe('Instance costs pages', () => {
   it('lists the raid with its cost at what was paid and at market', () => {
     const store = storeWithRaid();
     const auc = auctionatorFile({ 'PvP Alliance': [new Map([['13444', item(2500, { 2534: 2500 })], ['13512', item(750000, { 2534: 750000 })]])] });

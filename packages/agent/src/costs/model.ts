@@ -126,6 +126,7 @@ export interface CostRun {
 export function kindOf(instanceType: string | null): string | null {
   if (instanceType === 'raid') return 'raid';
   if (instanceType === 'party') return 'dungeon';
+  if (instanceType === 'pvp') return 'battleground';
   return null;
 }
 

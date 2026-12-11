@@ -12,7 +12,7 @@
   pages:
     - { title: Dashboards, url: /guide/dashboards.html }
     - { title: Scorecards, url: /guide/scorecards.html }
-    - { title: Raid costs, url: /guide/raid-costs.html }
+    - { title: Instance costs, url: /guide/raid-costs.html }
     - { title: Tracked, url: /guide/tracked.html }
 - section: Setup
   pages:

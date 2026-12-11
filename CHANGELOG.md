@@ -23,7 +23,9 @@ with their generated notes; this file records each stable release.
   Shadowpriest Sezz'ziz start in the same moment; the second start closed the first fight as a pull
   with no result, which showed as a wipe. Each boss now keeps its own fight and result. The app
   re-reads your logs once after updating to fix stored runs.
-- **Conjured food and water costs nothing on Raid costs.** A mage's Conjured Mineral Water has no
+- **Raid costs is now Instance costs, and covers battlegrounds.** Consumables used in a
+  battleground are counted as a run, with a **Battlegrounds** filter beside Raids and Dungeons.
+- **Conjured food and water costs nothing on Instance costs.** A mage's Conjured Mineral Water has no
   auction price, so each drink counted as unpriced. Items named "Conjured ..." now count as free.
 
 ## [1.3.0] - unreleased
