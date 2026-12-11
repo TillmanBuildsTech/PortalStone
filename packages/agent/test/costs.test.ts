@@ -11,6 +11,7 @@ import type { SessionSnapshot } from '../../core/src/combatlog/ingest';
 import { clearAddonCache } from '../src/addons';
 import { dayToMs, houseFor, parseAuctionator } from '../src/costs/auctionator';
 import { decodeCbor, encodeCbor, type Cbor } from '../src/costs/cbor';
+import { isConjured } from '../src/costs/data';
 import { categoryOf, groupRuns, priceUses, pullOf, runTotal, useCost, type LogRun } from '../src/costs/model';
 import type { InstallInfo } from '../src/discover';
 import type { SensorBuy, SensorUse } from '../src/sensor';
@@ -182,6 +183,12 @@ describe('gathering uses into runs', () => {
       ['Stratholme', 'dungeon', 1],
       ['Stratholme', 'dungeon', 2],
     ]);
+  });
+
+  it('treats conjured food and water as free', () => {
+    expect(isConjured('Conjured Mineral Water')).toBe(true);
+    expect(isConjured('Morning Glory Dew')).toBe(false);
+    expect(isConjured(null)).toBe(false);
   });
 
   it('groups items by consumable subclass', () => {

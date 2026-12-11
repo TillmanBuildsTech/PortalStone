@@ -25,6 +25,11 @@ export interface CostsData {
 
 const RUN_KINDS = new Set(['raid', 'dungeon']);
 
+/** Conjured food and water is made by a mage for free and cannot be sold, so it costs nothing. */
+export function isConjured(name: string | null | undefined): boolean {
+  return typeof name === 'string' && name.startsWith('Conjured ');
+}
+
 export function buildCosts(
   store: Store,
   installs: InstallInfo[],
@@ -38,7 +43,9 @@ export function buildCosts(
 
   const chars: CharacterCosts[] = scoped.map((char) => {
     const house = houseFor(book, char.meta.realm, char.meta.faction);
-    const priced = priceUses(char.uses, char.buys, (id) => house?.items.get(id)?.copper ?? null);
+    const priced = priceUses(char.uses, char.buys, (id) =>
+      isConjured(sensor.items.get(id)?.name) ? 0 : (house?.items.get(id)?.copper ?? null),
+    );
     const mine = segments.filter((s) =>
       isCharacter({ name: s.character_name, guid: s.character_guid }, { name: char.meta.name, guid: char.meta.guid }),
     );
