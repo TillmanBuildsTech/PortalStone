@@ -7,7 +7,7 @@
 import type { Ctx } from '../context';
 import { esc, num } from '../format';
 import { page, section } from '../shell';
-import { MAX_UPLOAD, THEMES, artDir, listArtImages, readBackdrop } from '../backdrop';
+import { DEFAULT_THEME, MAX_UPLOAD, THEMES, artDir, hasLegacyBackground, listArtImages, readBackdrop } from '../backdrop';
 
 export function renderAppearance(ctx: Ctx, opts: { error?: string | null } = {}): string {
   const { backdrop, dim } = ctx.backdrop ?? readBackdrop(ctx.store);
@@ -16,7 +16,7 @@ export function renderAppearance(ctx: Ctx, opts: { error?: string | null } = {})
   const chosen = (v: string): boolean =>
     (backdrop.kind === 'theme' && v === `theme:${backdrop.id}`) ||
     (backdrop.kind === 'image' && v === `image:${backdrop.file}`) ||
-    (backdrop.kind === 'auto' && v === (legacy ? `image:${legacy.file}` : 'theme:stone'));
+    (backdrop.kind === 'auto' && v === (legacy ? `image:${legacy.file}` : !hasLegacyBackground(ctx.dbPath) && `theme:${DEFAULT_THEME}`));
 
   const tile = (value: string, label: string, sub: string, preview: string, extra = ''): string => `
     <div class="bd-tile${chosen(value) ? ' on' : ''}">
@@ -35,7 +35,9 @@ export function renderAppearance(ctx: Ctx, opts: { error?: string | null } = {})
       `theme:${t.id}`,
       t.label,
       t.note,
-      `<span class="bd-swatch" style="background:radial-gradient(120% 90% at 50% 0%, ${t.swatch[0]}, ${t.swatch[1]} 55%, ${t.swatch[2]})"></span>`,
+      t.image
+        ? `<img src="${esc(t.image)}" alt="" loading="lazy">`
+        : `<span class="bd-swatch" style="background:radial-gradient(120% 90% at 50% 0%, ${t.swatch[0]}, ${t.swatch[1]} 55%, ${t.swatch[2]})"></span>`,
     ),
   ).join('');
 
@@ -81,7 +83,7 @@ export function renderAppearance(ctx: Ctx, opts: { error?: string | null } = {})
 
   const body = `<h1>Appearance</h1>
     ${opts.error ? `<div class="empty bad">${esc(opts.error)}</div>` : ''}
-    ${section('theme', `<div class="bd-grid">${themes}</div>`, 'dark colour themes, all tuned so text stays easy to read')}
+    ${section('theme', `<div class="bd-grid">${themes}</div>`, 'dark themes, all tuned so text stays easy to read · Forever key art © Blizzard Entertainment, Inc.')}
     ${section(
       'your images',
       `${upload}${dimForm}${

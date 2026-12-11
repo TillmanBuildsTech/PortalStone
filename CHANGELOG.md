@@ -6,6 +6,13 @@ with their generated notes; this file records each stable release.
 
 ## [Unreleased]
 
+### Changed
+
+- **New default backdrop: Warcraft key art.** Pages now sit on Blizzard's "Forever" key art,
+  dimmed under the text and bundled with the app (©Blizzard Entertainment, used under its fan-use
+  terms and not covered by the MIT License; see THIRD-PARTY-NOTICES.md). The other themes and your
+  own images work as before, and a picked or legacy `art/background.*` image still wins over the default.
+
 ### Fixed
 
 - **Addon no longer spams played time in chat.** The sensor asked the game for played time on every

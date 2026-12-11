@@ -10,9 +10,10 @@ title: Appearance
 
 ## Themes
 
-Six dark themes: Stone & torchlight (the default), Arcane, Frost, Fel, Ember and Plain night. They
-only change the glow behind the page, so text and charts read the same whichever you pick. Click one
-and every page switches straight away.
+Seven dark themes: Forever key art (the default), Stone & torchlight, Arcane, Frost, Fel, Ember and
+Plain night. Forever key art is Blizzard's Warcraft painting, dimmed under the text and shipped with
+the app (© Blizzard Entertainment, Inc.). The others only change the glow behind the page. Text and charts read the same whichever you
+pick. Click one and every page switches straight away.
 
 ## Your own image
 
