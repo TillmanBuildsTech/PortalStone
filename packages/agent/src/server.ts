@@ -245,6 +245,45 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   },
 };
 
+/**
+ * The app icon set (source: assets/brand/icons, rendered from the brand SVG by its generate.py): the
+ * .ico browsers ask for on their own, the iOS home-screen icon, and the PWA icons the manifest names.
+ * A release build ships them in `assets/` beside the bundle; a dev run reads them from the repo.
+ */
+const ICON_FILES: Record<string, { name: string; type: string }> = {
+  '/favicon.ico': { name: 'portalstone.ico', type: 'image/x-icon' },
+  '/apple-touch-icon.png': { name: 'apple-touch-icon.png', type: 'image/png' },
+  '/icons/192.png': { name: 'pwa-192.png', type: 'image/png' },
+  '/icons/512.png': { name: 'portalstone-512.png', type: 'image/png' },
+  '/icons/maskable-512.png': { name: 'pwa-maskable-512.png', type: 'image/png' },
+};
+/** Every file name the release build copies into `assets/`. */
+export const ICON_ASSET_NAMES = Object.values(ICON_FILES).map((f) => f.name);
+
+function iconFile(name: string): string {
+  return shippedAsset(name) ?? fileURLToPath(new URL(`../../../assets/brand/icons/${name}`, import.meta.url));
+}
+
+/** Lets a phone add the dashboard to its home screen as an app with the PortalStone icon. */
+export const WEB_MANIFEST = JSON.stringify(
+  {
+    name: 'PortalStone',
+    short_name: 'PortalStone',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    background_color: '#0d0c09',
+    theme_color: '#0d0c09',
+    icons: [
+      { src: '/icons/192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  },
+  null,
+  2,
+);
+
 function intParam(url: URL, name: string): number | null {
   const id = Number(url.searchParams.get(name));
   return Number.isInteger(id) && id > 0 ? id : null;
@@ -1479,6 +1518,29 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
               status = 404;
               body = notFound('That scorecard no longer exists.');
             }
+            break;
+          }
+          if (url.pathname === '/manifest.webmanifest') {
+            body = WEB_MANIFEST;
+            type = 'application/manifest+json; charset=utf-8';
+            break;
+          }
+          // The icons are binary and never change within a version: bytes, cached for a day.
+          const icon = ICON_FILES[url.pathname];
+          if (icon) {
+            const bytes = await readFile(iconFile(icon.name)).catch(() => null);
+            if (bytes) {
+              res.writeHead(200, {
+                'content-type': icon.type,
+                'cache-control': 'public, max-age=86400',
+                'x-content-type-options': 'nosniff',
+              });
+              res.end(bytes);
+              return;
+            }
+            status = 404;
+            body = 'icon not found';
+            type = 'text/plain; charset=utf-8';
             break;
           }
           // Your local art, served as raw bytes straight from the folder beside the database.
