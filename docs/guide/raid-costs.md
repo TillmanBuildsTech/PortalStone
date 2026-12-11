@@ -1,14 +1,14 @@
 ---
-title: Raid costs
+title: Instance costs
 ---
 
-# Raid costs
+# Instance costs
 
-**What a raid or dungeon cost you in consumables.** Raid costs adds up the flasks, potions,
+**What a dungeon, raid or battleground cost you in consumables.** Instance costs adds up the flasks, potions,
 elixirs, food and weapon oils you used in each run and prices them, so you can see the gold a raid
 night took, per boss kill, and how it moves over the weeks.
 
-![The Raid costs page](../images/screens/raid-costs.webp)
+![The Instance costs page](../images/screens/raid-costs.webp)
 
 ## What it needs
 
@@ -38,7 +38,7 @@ Conjured food and water (from a mage) is free under both.
 
 The cards show the last run, the cost per boss kill, the total and, when you bought below today's
 prices, how much you saved. The chart has one bar per run, split into flasks, potions and runes,
-elixirs and food, and weapon oils. Filter to **Raids** or **Dungeons** at the top.
+elixirs and food, and weapon oils. Filter to **Raids**, **Dungeons** or **Battlegrounds** at the top. Battlegrounds have no boss pulls, so their per-boss columns stay empty.
 
 Open a run to see each item used, what it cost, the cost of each boss pull (potions and runes used
 during the fight; flasks, elixirs, food and oils sit under **between pulls**), and the purchases

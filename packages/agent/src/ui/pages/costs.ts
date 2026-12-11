@@ -1,5 +1,5 @@
 /**
- * Raid costs: what each raid or dungeon run cost in consumables.
+ * Instance costs: what each raid, dungeon or battleground run cost in consumables.
  *
  * The list page shows every run with a cost, a bar per recent run split by consumable group, and
  * the totals. One run's page itemizes it: each item used, what it cost, which boss pull it went
@@ -28,7 +28,7 @@ const when = (ms: number): string => whenAt(ms, -new Date(ms).getTimezoneOffset(
 import { cards, emptyState, kindPill, metas, nameWithTags, page, section, table, withCharacter } from '../shell';
 
 const STYLES = ['/assets/costs.css'];
-const KIND_LABEL: Record<string, string> = { raid: 'Raids', dungeon: 'Dungeons' };
+const KIND_LABEL: Record<string, string> = { raid: 'Raids', dungeon: 'Dungeons', battleground: 'Battlegrounds' };
 const CHART_RUNS = 12;
 
 export interface CostsOptions {
@@ -54,7 +54,7 @@ function scopeOf(ctx: Ctx): { name: string | null; guid: string | null } | null 
 export function renderCosts(ctx: Ctx, opts: CostsOptions = {}): string {
   const data = buildCosts(ctx.store, ctx.installs, scopeOf(ctx));
   const basis = basisOf(opts.basis);
-  const kind = opts.kind === 'raid' || opts.kind === 'dungeon' ? opts.kind : null;
+  const kind = opts.kind && opts.kind in KIND_LABEL ? opts.kind : null;
   const all: Row[] = data.chars.flatMap((who) => who.runs.map((run) => ({ who, run })));
   all.sort((a, b) => b.run.startMs - a.run.startMs);
   const rows = kind ? all.filter((r) => r.run.kind === kind) : all;
@@ -73,17 +73,18 @@ export function renderCosts(ctx: Ctx, opts: CostsOptions = {}): string {
       ${pill(kind === null, href(null, basis), 'All', all.length)}
       ${pill(kind === 'raid', href('raid', basis), 'Raids', all.filter((r) => r.run.kind === 'raid').length)}
       ${pill(kind === 'dungeon', href('dungeon', basis), 'Dungeons', all.filter((r) => r.run.kind === 'dungeon').length)}
+      ${pill(kind === 'battleground', href('battleground', basis), 'Battlegrounds', all.filter((r) => r.run.kind === 'battleground').length)}
     </div>
     <div class="chars"><span class="lbl">Price by</span>
       ${pill(basis === 'paid', href(kind, 'paid'), 'What I paid')}
       ${pill(basis === 'market', href(kind, 'market'), 'Market now')}
     </div>`;
 
-  const title = `<h1>Raid costs${ctx.character ? ` · ${esc(ctx.characterName ?? ctx.character)}` : ''}</h1>`;
+  const title = `<h1>Instance costs${ctx.character ? ` · ${esc(ctx.characterName ?? ctx.character)}` : ''}</h1>`;
   if (all.length === 0) {
     return page(
-      'Raid costs',
-      `${title}${metas(['consumables used in raids and dungeons, priced from your purchases and the auction house'])}
+      'Instance costs',
+      `${title}${metas(['consumables used in raids, dungeons and battlegrounds, priced from your purchases and the auction house'])}
       ${emptyState(emptyReason(data, ctx), 'The Sensor addon (1.1 or newer) logs both. Nothing else is required.')}
       ${sources(data)}`,
       { active: 'costs', ctx, scope: true, styles: STYLES },
@@ -149,15 +150,15 @@ export function renderCosts(ctx: Ctx, opts: CostsOptions = {}): string {
     ${section('Cost per run', chart, 'newest on the right')}
     ${section(kind ? KIND_LABEL[kind]! : 'Runs', table_)}
     ${sources(data)}`;
-  return page('Raid costs', body, { active: 'costs', ctx, scope: true, styles: STYLES });
+  return page('Instance costs', body, { active: 'costs', ctx, scope: true, styles: STYLES });
 }
 
 function emptyReason(data: CostsData, ctx: Ctx): string {
   if (data.sensorState === 'missing') return 'The PortalStone Sensor addon is not installed, so there is no purchase or use log yet.';
   if (data.ledgerChars === 0)
-    return 'No consumables logged yet. Update the Sensor addon, then drink a potion or eat in a raid or dungeon and log out (or /reload).';
-  if (ctx.character) return 'Nothing logged in a raid or dungeon for this character yet.';
-  return 'Consumables are logged, but none were used in a raid or dungeon yet.';
+    return 'No consumables logged yet. Update the Sensor addon, then drink a potion or eat in a dungeon, raid or battleground and log out (or /reload).';
+  if (ctx.character) return 'Nothing logged in a dungeon, raid or battleground for this character yet.';
+  return 'Consumables are logged, but none were used in a dungeon, raid or battleground yet.';
 }
 
 /** How much less this run cost at what was paid than at today's market, where both are known. */
@@ -322,7 +323,7 @@ export function renderCostRun(ctx: Ctx, key: string, who: string, basisParam: st
 
   const unpaid = run.uses.reduce((n, p) => n + (p.use.count - p.paidUnits), 0);
   const base = `/costs/run?run=${encodeURIComponent(run.key)}&who=${encodeURIComponent(who)}`;
-  const body = `<p class="sub"><a href="${esc(withCharacter('/costs', ctx.character))}">Raid costs</a> / ${esc(run.zone)}</p>
+  const body = `<p class="sub"><a href="${esc(withCharacter('/costs', ctx.character))}">Instance costs</a> / ${esc(run.zone)}</p>
     <h1>${esc(run.zone)}${kindPill(run.kind)}</h1>
     ${metas([
       esc(owner.char.meta.name),

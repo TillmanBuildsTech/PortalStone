@@ -1,5 +1,5 @@
 /**
- * Builds the inputs for the Raid costs pages from the addon files and the store.
+ * Builds the inputs for the Instance costs pages from the addon files and the store.
  */
 import { isCharacter } from '../characters';
 import type { InstallInfo } from '../discover';
@@ -23,7 +23,7 @@ export interface CostsData {
   items: Map<number, SensorItem>;
 }
 
-const RUN_KINDS = new Set(['raid', 'dungeon']);
+const RUN_KINDS = new Set(['raid', 'dungeon', 'battleground']);
 
 /** Conjured food and water is made by a mage for free and cannot be sold, so it costs nothing. */
 export function isConjured(name: string | null | undefined): boolean {

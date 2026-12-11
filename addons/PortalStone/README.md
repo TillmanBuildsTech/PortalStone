@@ -63,7 +63,7 @@ SavedVariables belong to the game. The PortalStone app never writes to the game 
 | `buys` | vendor and auction house purchases: item, count, copper paid, source; last 400 | never logged |
 | `uses` | consumables that left the bags next to a cast (just before or just after it): item, count, instance name and type; last 1500 | the log names the effect (Restore Mana), not the item, and misses a flask taken outside |
 
-The two ledger lines feed the Raid costs page. A purchase is written only when the gold actually
+The two ledger lines feed the Instance costs page. A purchase is written only when the gold actually
 leaves (a click starts it, the next drop in money confirms it), so a failed buy or a lost bid is not
 counted; auction bids that are not buyouts are left out. A use is a consumable (item class 0) whose
 bag count goes down within three seconds of the player casting or using an item, with no vendor,
