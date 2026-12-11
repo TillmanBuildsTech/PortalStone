@@ -13,7 +13,7 @@ import { join } from 'node:path';
 export async function resolveVersion(root) {
   if (process.env.PORTALSTONE_VERSION) return process.env.PORTALSTONE_VERSION.replace(/^v/, '');
   try {
-    const described = execFileSync('git', ['describe', '--tags', '--abbrev=0'], { cwd: root, encoding: 'utf8' });
+    const described = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*'], { cwd: root, encoding: 'utf8' });
     if (described.trim()) return described.trim().replace(/^v/, '');
   } catch {
     /* no tags yet, or not a git checkout */

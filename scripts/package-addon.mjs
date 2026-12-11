@@ -14,7 +14,10 @@
  *
  * The release version is stamped into the .toc's `## Version:` line so the in-game addon list shows
  * the same number as the download. Source stays untouched; only the copy in the zip is stamped. The
- * zip is written by scripts/lib/zip.mjs (no external `zip`/Compress-Archive), so it builds the same
+ * With `--own-version` the zip keeps the addon's own `## Version:` (the number CurseForge shows, see
+ * scripts/curseforge-upload.mjs) and is named PortalStone-<that version>.zip instead.
+ *
+ * The zip is written by scripts/lib/zip.mjs (no external `zip`/Compress-Archive), so it builds the same
  * on every platform and the archive is byte-for-byte reproducible.
  */
 import { createHash } from 'node:crypto';
@@ -29,7 +32,7 @@ const addonName = 'PortalStone';
 const srcDir = join(root, 'addons', addonName);
 const distDir = join(root, 'dist');
 
-const version = await resolveVersion(root);
+const ownVersion = process.argv.includes('--own-version');
 
 // The addon's shippable files — the same set the by-hand installer copies into the game.
 const files = (await readdir(srcDir)).filter((f) => /\.(lua|toc|md)$/i.test(f));
@@ -39,12 +42,19 @@ if (!files.includes(tocName)) {
   process.exit(1);
 }
 
+const tocVersion = /^## Version:\s*(.+?)\s*$/m.exec(await readFile(join(srcDir, tocName), 'utf8'))?.[1];
+if (!tocVersion) {
+  console.error(`${tocName} has no "## Version:" line to stamp`);
+  process.exit(1);
+}
+const version = ownVersion ? tocVersion : await resolveVersion(root);
+
 // Build the zip entries in memory: a top-level PortalStone/ folder, then each file under it.
 // The .toc is version-stamped on the way in; the file on disk is left as its placeholder.
 const entries = [{ name: `${addonName}/` }];
 for (const f of files) {
   let data = await readFile(join(srcDir, f));
-  if (f === tocName) {
+  if (f === tocName && !ownVersion) {
     const text = data.toString('utf8');
     if (!/^## Version:.*$/m.test(text)) {
       console.error(`${tocName} has no "## Version:" line to stamp`);
@@ -60,7 +70,7 @@ entries.push({ name: `${addonName}/LICENSE.txt`, data: await readFile(join(root,
 
 await mkdir(distDir, { recursive: true });
 // "-addon" because the app's portalstone-<version>.zip differs only in case, which Windows ignores.
-const zipName = `${addonName}-addon-${version}.zip`;
+const zipName = ownVersion ? `${addonName}-${version}.zip` : `${addonName}-addon-${version}.zip`;
 const zipPath = join(distDir, zipName);
 await rm(zipPath, { force: true });
 writeZip(zipPath, entries);

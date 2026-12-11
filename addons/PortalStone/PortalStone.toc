@@ -7,5 +7,7 @@
 ## X-Category: Interface Enhancements
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 ## SavedVariables: PortalStoneDB
+## X-Website: https://github.com/TillmanBuildsTech/PortalStone
+## X-License: MIT
 
 PortalStone.lua
