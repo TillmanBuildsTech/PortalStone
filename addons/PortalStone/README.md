@@ -61,14 +61,20 @@ SavedVariables belong to the game. The PortalStone app never writes to the game 
 | `money` | copper | Saved on every change; the app charts it per character and as a total across accounts |
 | `group` | party/raid members with class, level and assigned role | the log has names and guids, not roles |
 | `buys` | vendor and auction house purchases: item, count, copper paid, source; last 400 | never logged |
-| `uses` | consumables that left the bags right after a cast: item, count, instance name and type; last 1500 | the log names the effect (Restore Mana), not the item, and misses a flask taken outside |
+| `uses` | consumables that left the bags next to a cast (just before or just after it): item, count, instance name and type; last 1500 | the log names the effect (Restore Mana), not the item, and misses a flask taken outside |
 
 The two ledger lines feed the Raid costs page. A purchase is written only when the gold actually
 leaves (a click starts it, the next drop in money confirms it), so a failed buy or a lost bid is not
 counted; auction bids that are not buyouts are left out. A use is a consumable (item class 0) whose
 bag count goes down within three seconds of the player casting or using an item, with no vendor,
-mailbox, bank, trade or auction window open, so selling or mailing a potion is not a use. Names and
-consumable subclasses of logged items go in `items`.
+mailbox, bank, trade or auction window open, so selling or mailing a potion is not a use. A cast that
+arrives up to a second after the bag change counts too, since the client can send them in either
+order. Names and consumable subclasses of logged items go in `items`.
+
+`/psense ledger` prints how many purchases and uses are recorded for the character, which item and
+vendor lookups the client offers, and which windows the ledger thinks are open. `/psense ledger trace`
+toggles a chat line for every consumable that leaves the bags, saying whether it was logged and why
+not.
 
 ## Design rules
 
