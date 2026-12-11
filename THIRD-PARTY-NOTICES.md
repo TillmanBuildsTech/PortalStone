@@ -53,15 +53,29 @@ license file beside it (`runtime\LICENSE`). <https://nodejs.org>
 
 ## Artwork
 
+### Warcraft "Forever" key art (© Blizzard Entertainment, Inc.; not MIT)
+
+The default page backdrop, `assets/backdrop-forever.webp` (in the repository at
+`packages/agent/src/ui/assets/backdrop-forever.webp`), is official Warcraft key art, re-encoded as
+WebP at 1920×1080. ©2004–2026 Blizzard Entertainment, Inc. All rights reserved. World of Warcraft,
+Warcraft and Blizzard Entertainment are trademarks or registered trademarks of Blizzard
+Entertainment, Inc. in the U.S. and/or other countries.
+
+It is used under Blizzard's fan-use terms for free, non-commercial community sites and tools (see
+Blizzard's Legal FAQ, <https://www.blizzard.com/legal>), which Blizzard may revoke at any time.
+PortalStone is free: no ads, purchases, subscriptions or paid tiers. **This image is not covered by
+PortalStone's MIT License.** You may not reuse it outside PortalStone, sell it, or include it in a
+paid or ad-supported product. Forks that are not free and non-commercial must remove it.
+
 ### Cinzel (SIL Open Font License 1.1)
 
 The PortalStone wordmark in `assets/brand/` is set in Cinzel by Natanael Gama and converted to
 outlines. The font itself is not distributed. <https://github.com/NDISCOVER/Cinzel>
 
-All other artwork in this repository (the portal-gem logo, icons, UI) is original to PortalStone.
-No game art, icons or other Blizzard Entertainment assets are included. The optional page backdrop
-(`art/background.*` beside the database) is supplied by each user on their own machine and is
-never shipped.
+All other artwork in this repository (the portal-gem logo, icons, UI) is original to PortalStone and released under the MIT
+License with the rest of the app. Apart from the key art above, no game art, icons or other
+Blizzard Entertainment assets are included. Any other page backdrop (images in the `art/` folder beside the database) is supplied by
+each user on their own machine and is never shipped.
 
 ## Trademarks
 

@@ -247,10 +247,13 @@ privately as described in [SECURITY.md](SECURITY.md). What changed in each relea
 
 PortalStone is released under the [MIT License](LICENSE). It includes third-party code and a
 font-derived wordmark under their own licenses, listed in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The default page backdrop,
+`packages/agent/src/ui/assets/backdrop-forever.webp`, is Blizzard Entertainment artwork: it is
+**not** covered by the MIT License and may not be reused outside PortalStone.
 
 World of Warcraft, Warcraft and Blizzard Entertainment are trademarks or registered trademarks of
 Blizzard Entertainment, Inc. in the U.S. and/or other countries. PortalStone is an independent fan
-project. It is not affiliated with, endorsed by or sponsored by Blizzard Entertainment, and it
-includes no Blizzard game art. It only reads files the game writes to your own PC and never
+project. It is not affiliated with, endorsed by or sponsored by Blizzard Entertainment. PortalStone
+is free, with no ads, purchases or paid tiers. Apart from the default backdrop above, it includes no
+Blizzard art. It only reads files the game writes to your own PC and never
 changes the game or its files.

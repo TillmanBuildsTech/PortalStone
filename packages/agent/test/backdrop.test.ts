@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -37,8 +37,19 @@ describe('backdrop choice', () => {
 
   it('falls back to the default theme when a picked image is gone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ps-bd-'));
-    expect(bodyAttrs(join(dir, 'db'), { kind: 'image', file: 'gone.jpg' }, 'normal')).toBe(' data-bd="stone"');
+    expect(bodyAttrs(join(dir, 'db'), { kind: 'image', file: 'gone.jpg' }, 'normal')).toBe(' data-bd="forever"');
     expect(bodyAttrs(join(dir, 'db'), { kind: 'theme', id: 'frost' }, 'strong')).toBe(' data-bd="frost"');
+    expect(bodyAttrs(join(dir, 'db'), { kind: 'theme', id: 'stone' }, 'normal')).toBe(' data-bd="stone"');
+  });
+
+  it('defaults to the bundled Forever key art unless a legacy art/background is there', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ps-bd-auto-'));
+    const db = join(dir, 'portalstone.db');
+    expect(parseBackdrop('theme:forever')).toEqual({ kind: 'theme', id: 'forever' });
+    expect(bodyAttrs(db, { kind: 'auto' }, 'normal')).toBe(' data-bd="forever"');
+    mkdirSync(join(dir, 'art'));
+    writeFileSync(join(dir, 'art', 'background.jpg'), JPG);
+    expect(bodyAttrs(db, { kind: 'auto' }, 'strong')).toBe(' data-bd="auto" data-dim="strong"');
   });
 });
 
@@ -68,6 +79,13 @@ describe('Appearance routes', () => {
     await listening(server, port);
     const base = `http://127.0.0.1:${port}`;
     try {
+      // A fresh install sits on the bundled Forever key art.
+      expect(await (await fetch(`${base}/runs`)).text()).toContain('data-bd="forever"');
+      const key = await fetch(`${base}/assets/backdrop-forever.webp`);
+      expect(key.status).toBe(200);
+      expect(key.headers.get('content-type')).toBe('image/webp');
+      expect(sniffImage(Buffer.from(await key.arrayBuffer()))).toBe('.webp');
+
       const svg = await fetch(`${base}/api/backdrop/upload?name=x.svg`, { method: 'POST', body: '<svg><script>alert(1)</script></svg>' });
       expect(svg.status).toBe(400);
 

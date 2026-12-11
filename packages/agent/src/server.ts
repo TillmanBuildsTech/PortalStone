@@ -30,7 +30,7 @@ import { renderAddon, decodePath } from './ui/pages/addon';
 import { renderTracked } from './ui/pages/tracked';
 import { renderConnect } from './ui/pages/connect';
 import { renderAppearance } from './ui/pages/appearance';
-import { MAX_UPLOAD, parseBackdrop, readBackdrop, removeArtImage, saveBackdrop, saveUpload } from './ui/backdrop';
+import { BACKGROUND_EXTS, MAX_UPLOAD, parseBackdrop, readBackdrop, removeArtImage, saveBackdrop, saveUpload } from './ui/backdrop';
 import {
   renderDashboards,
   renderDashboard,
@@ -176,13 +176,13 @@ function shippedAsset(name: string): string | null {
  * Your own art, served from an `art/` folder beside the database — so you can drop a Warcraft
  * wallpaper (or any image you have the right to use) in and the UI sits on it. Nothing here is
  * shipped or committed: it lives only on this machine, and `art/background.*` is the page backdrop.
+ * (The bundled default backdrop is a shipped asset instead: /assets/backdrop-forever.webp.)
  * Served as bytes, within the folder only, images only — never arbitrary files.
  */
 const ART_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
   '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.svg': 'image/svg+xml',
 };
-const BACKGROUND_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.svg'];
 
 /** Resolve an `/art/<name>` request to a real image inside the art folder, or null. Exported for test. */
 export function resolveArt(dbPath: string, name: string): { file: string; type: string } | null {
@@ -230,6 +230,10 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   '/assets/scorecard.css': {
     file: shippedAsset('scorecard.css') ?? fileURLToPath(new URL('./ui/assets/scorecard.css', import.meta.url)),
     type: 'text/css; charset=utf-8',
+  },
+  '/assets/backdrop-forever.webp': {
+    file: shippedAsset('backdrop-forever.webp') ?? fileURLToPath(new URL('./ui/assets/backdrop-forever.webp', import.meta.url)),
+    type: 'image/webp',
   },
   '/assets/costs.css': {
     file: shippedAsset('costs.css') ?? fileURLToPath(new URL('./ui/assets/costs.css', import.meta.url)),
@@ -1512,6 +1516,15 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             break;
           }
           const asset = ASSETS[url.pathname];
+          // Bundled images are bytes, not text, and never change within a build.
+          if (asset?.type.startsWith('image/')) {
+            const bytes = await readFile(asset.file).catch(() => null);
+            if (bytes) {
+              res.writeHead(200, { 'content-type': asset.type, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' });
+              res.end(bytes);
+              return;
+            }
+          }
           const content = asset ? await readFile(asset.file, 'utf8').catch(() => null) : null;
           if (asset && content !== null) {
             body = content;
