@@ -19,6 +19,10 @@ with their generated notes; this file records each stable release.
   `/reload`. Vendor prices fall back to `C_MerchantFrame`. `/psense ledger` shows what the ledger
   has recorded and what it can see; `/psense ledger trace` explains each bag change in chat.
   Addon 1.1.1.
+- **No false wipe when two bosses are pulled together.** Zul'Farrak's Nekrum Gutchewer and
+  Shadowpriest Sezz'ziz start in the same moment; the second start closed the first fight as a pull
+  with no result, which showed as a wipe. Each boss now keeps its own fight and result. The app
+  re-reads your logs once after updating to fix stored runs.
 - **Conjured food and water costs nothing on Raid costs.** A mage's Conjured Mineral Water has no
   auction price, so each drink counted as unpriced. Items named "Conjured ..." now count as free.
 

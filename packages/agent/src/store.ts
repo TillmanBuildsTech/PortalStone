@@ -24,7 +24,9 @@ import type { BagDrop } from '../../core/src/bags';
 // 8: idle sessions get their character, and the loading screen's "UNKNOWN AREA" is no longer a zone.
 // 9: a session's totals include its boss fights. Older reads left every encounter out of the
 // session row and its ability tables, and only the log has the numbers to put them back.
-const DETAIL_SCHEMA = '10';
+// 11: two bosses pulled together (Zul'Farrak's Nekrum and Sezz'ziz) each keep their own result.
+// Older reads closed the first as a pull with no outcome, which showed as a wipe.
+const DETAIL_SCHEMA = '11';
 
 
 const SCHEMA = `
