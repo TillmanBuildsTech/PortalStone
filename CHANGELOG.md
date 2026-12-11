@@ -30,11 +30,11 @@ with their generated notes; this file records each stable release.
 
 ## [1.3.0] - unreleased
 
-Raid costs: what each raid or dungeon run cost in consumables.
+Instance costs: what each dungeon, raid or battleground run cost in consumables.
 
 ### Highlights
 
-- **Raid costs** (new page under Insights): every raid and dungeon run with the gold its flasks,
+- **Instance costs** (new page under Insights): every dungeon, raid and battleground run with the gold its flasks,
   potions, elixirs, food and weapon oils cost, a bar per run split by group, cost per boss kill, and
   one page per run with each item, each boss pull and the purchases it came from. Price by what you
   paid (oldest purchase first) or by the market now.
@@ -43,9 +43,9 @@ Raid costs: what each raid or dungeon run cost in consumables.
 - **Auctionator prices** are read when it is installed (its packed price database), for the market
   price and for items you have no purchase for.
 
-![The Raid costs page: cost per run, split by consumable group](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/raid-costs.webp)
+![The Instance costs page: cost per run, split by consumable group](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs.webp)
 
-![One raid night: each item used, the cost of each boss pull, and the purchases it came from](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/raid-costs-run.webp)
+![One raid night: each item used, the cost of each boss pull, and the purchases it came from](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/instance-costs-run.webp)
 
 ## [1.2.0] - unreleased
 

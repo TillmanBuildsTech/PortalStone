@@ -21,6 +21,7 @@ New here? Start with **[Getting started](guide/getting-started.md)**. It takes a
   <a href="guide/pvp.html"><b>PvP</b><span>Who killed you, who you killed, and your K/D</span></a>
   <a href="guide/people.html"><b>People</b><span>Everyone you have grouped with, and how often</span></a>
   <a href="guide/dashboards.html"><b>Dashboards</b><span>Your own views: drag, resize and pick the chart</span></a>
+  <a href="guide/instance-costs.html"><b>Instance costs</b><span>The gold each dungeon, raid and battleground cost you in consumables</span></a>
   <a href="guide/tracked.html"><b>Tracked</b><span>Values you follow over time, such as gold or level</span></a>
   <a href="guide/addons.html"><b>Addons</b><span>What your addons saved, and which numbers you can track</span></a>
   <a href="guide/sensor.html"><b>Sensor</b><span>Each character's spec, gear, stats, gold and played time</span></a>
