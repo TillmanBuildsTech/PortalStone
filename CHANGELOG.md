@@ -28,6 +28,10 @@ Raid costs: what each raid or dungeon run cost in consumables.
 - **Auctionator prices** are read when it is installed (its packed price database), for the market
   price and for items you have no purchase for.
 
+![The Raid costs page: cost per run, split by consumable group](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/raid-costs.webp)
+
+![One raid night: each item used, the cost of each boss pull, and the purchases it came from](https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/docs/images/screens/raid-costs-run.webp)
+
 ## [1.2.0] - unreleased
 
 Scorecards: set the bar for gold, silver and bronze, and see every run, raid night or week graded
