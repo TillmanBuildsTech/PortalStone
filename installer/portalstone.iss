@@ -21,6 +21,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename=PortalStone-Setup-{#AppVersion}
 UninstallDisplayIcon={app}\PortalStone.exe
+SetupIconFile=..\assets\brand\icons\portalstone.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

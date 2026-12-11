@@ -6,6 +6,13 @@ with their generated notes; this file records each stable release.
 
 ## [Unreleased]
 
+### Added
+
+- **App icons.** The browser tab now uses a favicon redrawn for 16 and 32 px, so it stays sharp.
+  Adding the dashboard to a phone's home screen shows the PortalStone gem (Apple touch icon and a
+  web app manifest with maskable icons), and the installer and `PortalStone.exe` carry the icon too.
+  The full set, from 16 to 1024 px plus a 400 px avatar, is in `assets/brand/icons`.
+
 ### Changed
 
 - **New default backdrop: Warcraft key art.** Pages now sit on Blizzard's "Forever" key art,

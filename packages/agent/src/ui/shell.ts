@@ -731,8 +731,10 @@ const brandMark = (id: string): string => `<svg xmlns="http://www.w3.org/2000/sv
 <ellipse cx="32" cy="32" rx="4.6" ry="10.5" stroke="#f4eaff" stroke-opacity=".7" stroke-width="1.2"/>
 <circle cx="32" cy="32" r="2" fill="#fff8e6"/></svg>`;
 
-/** The same mark as a self-contained favicon (served inline, so no network and no 404). */
-const FAVICON = `data:image/svg+xml,${encodeURIComponent(brandMark('fav'))}`;
+/*
+ * The favicon is /favicon.ico (assets/brand/icons), not this SVG: its 16 and 32 px frames are
+ * redrawn simpler so the browser tab stays crisp, where the full mark blurs at that size.
+ */
 
 export interface PageOptions {
   active?: NavKey;
@@ -807,7 +809,9 @@ export function page(title: string, body: string, opts: PageOptions = {}): strin
 <meta name="theme-color" content="#0d0c09">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="${FAVICON}">
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>${esc(title)} · PortalStone</title><style>${CSS}</style>${styles}${scripts}</head>
 <body${bodyAttrs(opts.ctx?.dbPath, opts.ctx?.backdrop?.backdrop ?? { kind: 'auto' }, opts.ctx?.backdrop?.dim ?? 'normal')}><input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation menu">
 <header><div class="bar">

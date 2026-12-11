@@ -64,6 +64,7 @@ execFileSync(
     '/target:winexe',
     '/optimize+',
     '/reference:System.Web.Extensions.dll',
+    `/win32icon:${join(root, 'assets', 'brand', 'icons', 'portalstone.ico')}`,
     `/out:${join(stage, 'PortalStone.exe')}`,
     join(root, 'installer', 'launcher.cs'),
   ],

@@ -92,6 +92,11 @@ const staticFiles = {
   'gridstack.min.css': require.resolve('gridstack/dist/gridstack.min.css'),
 };
 
+// The app icon set (favicon, touch and PWA icons), served from the same folder.
+// Keep in step with ICON_FILES in packages/agent/src/server.ts (a test checks).
+for (const name of ['portalstone.ico', 'apple-touch-icon.png', 'pwa-192.png', 'portalstone-512.png', 'pwa-maskable-512.png'])
+  staticFiles[name] = join(root, 'assets/brand/icons', name);
+
 const assetLines = [];
 for (const [name, from] of Object.entries(staticFiles)) {
   const to = join(assetsDir, name);
