@@ -47,4 +47,4 @@ night; a row of tiny bars is a day of questing or standing in town. Hover over a
 - Sessions that show `0 dps` and `0 dmg` are normal: logging in, shopping in Stormwind and logging
   out is still a session.
 
-[← Getting started](getting-started.md) · [Runs →](runs.md)
+[← What the addon adds](the-addon.md) · [Runs →](runs.md)

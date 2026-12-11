@@ -44,4 +44,4 @@ The layout saves itself after every move or resize.
 > Time windows count back from **now**. A *last 24 hours* card after a week away is empty, rather
 > than quietly showing last week.
 
-[← People](people.md) · [Tracked →](tracked.md)
+[← People](people.md) · [Scorecards →](scorecards.md)

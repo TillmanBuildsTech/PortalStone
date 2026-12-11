@@ -28,19 +28,92 @@ installing PortalStone and every page of the app, with screenshots.
   <img src="docs/images/demo.gif" alt="A tour of PortalStone: the Sessions page, one session's detail, Runs, PvP, People, a dashboard, a tracked gold chart, and the phone layout" width="960">
 </p>
 
-## What you get
+## Install the addon and it all just works
 
-| Page | What it shows |
+Install the app and the free in-game addon, then play as you normally do. You need no other addon
+and nothing to configure: every page below fills itself in from what the game writes to your PC.
+
+### Instance costs: what your raid night really cost
+
+<p align="center">
+  <a href="docs/guide/instance-costs.md"><img src="docs/images/screens/instance-costs.webp" alt="The Instance costs page: cost per run as stacked bars of flasks, potions, elixirs and food, and weapon oils, with last run, cost per boss kill and total cards above a table of runs" width="960"></a>
+</p>
+
+Flasks, potions, elixirs, food and weapon oils add up fast, and the game never tells you what a run
+actually cost. The addon keeps a ledger of what you buy from vendors and the auction house (and what
+you paid), and of every consumable you use, when and in which instance. PortalStone turns that into
+the gold each **dungeon, raid or battleground run** took:
+
+- **Cost per run and per boss kill**, charted over the weeks, split into flasks, potions and runes,
+  elixirs and food, and weapon oils.
+- **Every boss pull priced.** With the run in your combat log, each potion lands on the pull it was
+  drunk in; flasks and food sit between pulls.
+- **What you paid, or what it would cost today.** Uses are matched to your own purchases, oldest
+  first. If you use [Auctionator](https://www.curseforge.com/wow/addons/auctionator), its scanned
+  prices add a "market now" view and show how much you saved by buying early. It is optional.
+- **Only real uses count.** Selling, mailing, banking or trading a potion is not a use, and conjured
+  food and water is free.
+
+[Read the Instance costs guide →](docs/guide/instance-costs.md)
+
+### Scorecards: set the bar, and see who clears it
+
+<p align="center">
+  <a href="docs/guide/scorecards.md"><img src="docs/images/screens/scorecard-roster.webp" alt="A raid roster scorecard: every raid member graded gold, silver or bronze for each of the last six raid nights, with roles and a rising or slipping trend" width="960"></a>
+</p>
+
+Decide what a good run looks like, and PortalStone grades every one against it, past and future,
+from the combat log you already have:
+
+- **Tiers you define.** Gold, silver and bronze, or up to five of your own, each with checks such as
+  damage while engaged, deaths, interrupts, overheal, boss kills, wipes or clear time against your
+  own average.
+- **Any grain.** Each dungeon run, boss fight, raid night, session, day or week.
+- **A raid roster.** Grade every member your log saw, each role (damage, healing, tank) against its
+  own bar, night after night, with who is rising and who is slipping.
+- **Ready-made templates** (Dungeon DPS, Clean raid night, Raid roster by role, Healer efficiency,
+  Weekly gold), and **Suggest thresholds** sets the bars from your own history.
+- **Streaks and history.** Your current and best streak, a tier-over-time chart, what the next tier
+  up missed, and a dashboard card. Change the rules and all your history is graded again.
+
+[Read the Scorecards guide →](docs/guide/scorecards.md)
+
+### For raiders and group leaders
+
+| Feature | What it does |
 | --- | --- |
-| [**Sessions**](docs/guide/sessions.md) | Every play session: damage, healing, kills, deaths and a timeline of where you went |
-| [**Runs**](docs/guide/runs.md) | Each dungeon, raid and battleground, with comparisons against your earlier runs |
-| [**PvP**](docs/guide/pvp.md) | Your battleground and player-versus-player record |
-| [**People**](docs/guide/people.md) | Who you have been playing with |
+| [**Runs**](docs/guide/runs.md) | Each dungeon, raid and battleground, with boss kills and wipes, and comparisons against your earlier clears |
+| [**People**](docs/guide/people.md) | Everyone you have grouped with, how often, and the role they played |
+
+### Every session, automatically
+
+| Feature | What it does |
+| --- | --- |
+| [**Sessions**](docs/guide/sessions.md) | Every sitting at the game: damage, healing, kills, deaths and a timeline of where you went |
+| [**PvP**](docs/guide/pvp.md) | Who killed you, who you killed, and your K/D |
+| **Never lose a log** | The addon keeps combat logging on everywhere, all the time. `/psense newlog` gives a raid its own file to upload |
+
+### Your characters, recorded
+
+The combat log has no record of talents, gear, gold or lockouts. The addon saves them each time you
+log out or `/reload`.
+
+| Feature | What it does |
+| --- | --- |
+| [**Sensor**](docs/guide/sensor.md) | Each character's spec and talent build (with every respec), gear and item level, stats, professions, lockouts, XP and played time |
+| [**Tracked**](docs/guide/tracked.md) | Gold per character and across every account, level, played time and item level, charted over time |
+
+### Make it yours
+
+| Feature | What it does |
+| --- | --- |
 | [**Dashboards**](docs/guide/dashboards.md) | Your own views: drag, resize and choose the chart and time window |
-| [**Tracked**](docs/guide/tracked.md) | Values you follow over time, such as gold per character and across accounts |
-| [**Addons**](docs/guide/addons.md) | What your installed addons have saved, with any number available to track |
-| [**Sensor**](docs/guide/sensor.md) | Each character's spec, gear, professions, lockouts and played time |
+| [**Addons**](docs/guide/addons.md) | What your other installed addons have saved, with any number available to track |
+| [**Queries**](docs/guide/queries.md) | Your own logic over any addon's data, such as total gold across characters or quests done, kept as history |
+| [**Connect a phone**](docs/guide/connect-a-phone.md) | Open PortalStone on your phone over your home Wi-Fi |
 | [**Appearance**](docs/guide/appearance.md) | A colour theme, or your own wallpaper, behind every page |
+
+**[See everything the addon adds →](docs/guide/the-addon.md)**
 
 ## What you need
 
@@ -58,8 +131,8 @@ Get both files with the buttons at the top of this page:
 
 ### 1. The addon
 
-The combat log has no record of your talents, gear, professions or gold. The addon saves those, and
-keeps combat logging switched on so you never lose a session.
+The combat log has no record of your talents, gear, professions, gold or the consumables you buy
+and use. The addon saves those, and keeps combat logging switched on so you never lose a session.
 
 1. Close the game.
 2. Unzip `PortalStone-addon.zip` into
@@ -67,8 +140,8 @@ keeps combat logging switched on so you never lose a session.
 3. Check that you now have `AddOns\PortalStone\PortalStone.toc`.
 4. Start the game and make sure **PortalStone Sensor** is ticked in the AddOns list.
 
-Without the addon, type `/combatlog` in game each time you log in. Sessions still work; the Sensor
-page and per-character gold do not.
+Without the addon, type `/combatlog` in game each time you log in. Sessions, Runs, PvP, People and
+Scorecards still work; Instance costs, the Sensor page and per-character gold do not.
 
 ### 2. The app
 
@@ -113,6 +186,7 @@ gear and gold are written by the game only when you **log out, exit or type `/re
 | `/psense newlog` | Start a new combat log file, for example before a raid you want to upload |
 | `/psense log off` | Stop the addon keeping combat logging on |
 | `/psense log on` | Resume it |
+| `/psense ledger` | Show how many purchases and consumable uses are recorded for this character |
 
 If you use another addon that only logs inside instances, such as AutoCombatLogger, turn it off.
 More detail is in the [addon guide](addons/PortalStone/README.md).
