@@ -4,6 +4,38 @@ Notable changes to PortalStone. Versions follow [semver](https://semver.org). Be
 releases are listed on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases)
 with their generated notes; this file records each stable release.
 
+## [1.4.0] - 2026-12-12
+
+An opt-in log archive that keeps the Logs folder small, and Runs that recognise WoW Forever's own
+dungeons.
+
+### Added
+
+- **Log archive** (Diagnostics page, off until you turn it on). WoW never removes combat logs, so
+  the Logs folder grows by gigabytes a month. PortalStone can zip logs older than 3, 7, 14 or 30 days
+  (7 by default) into `Logs\Archive`, one zip per log, instead of deleting them. A log is only
+  zipped once it has been read without error, is not the newest, and has not changed for a day.
+  Each zip is unpacked again and checked against the original before the text file is removed, and
+  a log the game still has open is left alone and retried later. Archived logs are still read from
+  their zips, so nothing in your history changes, and zips you make yourself next to the logs are
+  read too. **Restore all** unzips everything back to text and turns archiving off.
+- A **progress bar** for archiving and restoring: which log of how many, size done, a time
+  estimate and the current file. A backlog is worked through in one go, in the background, and
+  saving the setting starts at once.
+
+### Changed
+
+- **Diagnostics layout.** Updates and Log archive sit side by side near the top on wide screens.
+  The combat logs table starts folded behind a heading with the file count; it opens when an error
+  card's "Show in the log list" points at it, and stays open once you open it.
+
+### Fixed
+
+- **WoW Forever's own dungeons now show on Runs.** Instances that are not in the classic list, such
+  as Krol'dok Stronghold, were treated as open world and never listed. A zone the game marks with a
+  dungeon or raid difficulty now counts as a dungeon or raid. The app re-reads your logs once after
+  updating so earlier runs there appear.
+
 ## [1.3.0] - 2026-12-11
 
 Instance costs, Scorecards and queries over addon data. This is the first stable release since
