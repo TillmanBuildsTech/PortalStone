@@ -98,6 +98,27 @@ function archiveSection(ctx: Ctx): string {
   )}</div>`;
 }
 
+/**
+ * The combat log table, folded: with a month of play it is the longest thing on the page, and only
+ * needed when chasing a problem. It opens when a link points at one of its rows (the error cards'
+ * "Show in the log list"), and stays open across the page's 30-second refresh once opened.
+ */
+function logsFold(count: number, tableHtml: string): string {
+  return `<details class="diag-fold" id="combat-logs">
+    <summary><h2>combat logs<span class="hint">${plural(count, 'file')} · layout is what the parser calibrated to, with its confidence</span></h2></summary>
+    ${tableHtml}
+  </details>
+  <script>(function(){
+    var d=document.getElementById('combat-logs');if(!d)return;
+    var key='portalstone.diag.logs.open';
+    function reveal(){var id=location.hash.slice(1);var t=id&&document.getElementById(id);
+      if(t&&d.contains(t)&&!d.open){d.open=true;t.scrollIntoView();}}
+    try{if(sessionStorage.getItem(key)==='1')d.open=true;}catch(e){}
+    d.addEventListener('toggle',function(){try{sessionStorage.setItem(key,d.open?'1':'0');}catch(e){}});
+    reveal();window.addEventListener('hashchange',reveal);
+  })();</script>`;
+}
+
 export function renderDiagnostics(ctx: Ctx): string {
   const logs = ctx.store.logFiles();
   const last = ctx.lastScan;
@@ -208,17 +229,18 @@ export function renderDiagnostics(ctx: Ctx): string {
       { k: 'unknown lines', v: num(logs.reduce((a, l) => a + Number(l.unknown_lines), 0)) },
       { k: 'item names cached', v: num(ctx.store.itemNameCount()) },
     ])}
-    ${ctx.update ? updatesSection(ctx.update) : ''}
-    ${section(
-      'combat logs',
+    <div class="diag-pair">
+      ${ctx.update ? `<div>${updatesSection(ctx.update)}</div>` : ''}
+      ${ctx.installs.length ? archiveSection(ctx) : ''}
+    </div>
+    ${logsFold(
+      logs.length,
       table(['log file', 'bytes', 'read to', 'layout', 'build', 'unknown', 'state'], logRows, {
         left: [0, 3],
         stack: true,
         empty: 'No logs ingested yet.',
       }),
-      'layout is what the parser calibrated to, with its confidence',
     )}
-    ${ctx.installs.length ? archiveSection(ctx) : ''}
     ${installsHtml || '<div class="notice">No World of Warcraft install found. Set PORTALSTONE_WOW_DIR to the install folder.</div>'}
     ${section(
       'item names',

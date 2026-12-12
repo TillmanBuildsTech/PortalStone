@@ -40,7 +40,7 @@ only. The same checkbox is on the update banner.
 > The screenshot above is from an older version, which had a *Switch to stable channel* button in
 > place of the checkbox.
 
-**Combat logs** lists each log file: its size, how far it has been read, the log layout PortalStone
+**Combat logs** starts folded, since it grows long; click it to show the list. It lists each log file: its size, how far it has been read, the log layout PortalStone
 matched and how sure it is, the game build, unknown lines and its state (*ok*, *no combat yet* or the
 error).
 
