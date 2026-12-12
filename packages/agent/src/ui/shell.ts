@@ -603,6 +603,14 @@ tr:target td, .err-card:target { background: rgba(240,217,138,.12); }
 tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
 .log-errors { margin: 18px 0 8px; scroll-margin-top: 70px; }
 .log-errors h2 { margin-top: 0; color: #ff9b93; }
+.diag-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 32px; align-items: start; }
+.diag-fold > summary { list-style: none; cursor: pointer; }
+.diag-fold > summary::-webkit-details-marker { display: none; }
+.diag-fold > summary h2::after { content: "show"; margin-left: auto; padding-left: 12px; font-size: 11px; font-weight: 500;
+  letter-spacing: .04em; color: var(--accent); }
+.diag-fold[open] > summary h2::after { content: "hide"; }
+@media (max-width: 760px) { .diag-fold > summary h2 .hint { order: 2; } }
+.diag-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .log-errors h2::before { color: var(--bad); text-shadow: none; }
 .err-card { background: rgba(255,107,97,.07); border: 1px solid rgba(255,107,97,.35);
   border-left: 3px solid var(--bad); border-radius: 8px; padding: 11px 14px; margin: 0 0 9px;
