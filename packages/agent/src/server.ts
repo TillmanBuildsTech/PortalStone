@@ -12,7 +12,15 @@ import { dirname, extname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { InstallInfo } from './discover';
-import { ARCHIVE_DAY_CHOICES, archiveBusy, archiveSettings, restoreArchives, saveArchiveSettings } from './archive';
+import {
+  ARCHIVE_DAY_CHOICES,
+  archiveBusy,
+  archiveOldLogs,
+  archiveProgress,
+  archiveSettings,
+  restoreArchives,
+  saveArchiveSettings,
+} from './archive';
 import type { Store } from './store';
 import { page } from './ui/shell';
 import { esc } from './ui/format';
@@ -1511,7 +1519,15 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
             enabled: form.getAll('archive').includes('on'),
             days: (ARCHIVE_DAY_CHOICES as readonly number[]).includes(days) ? days : archiveSettings(store).days,
           });
+          // Start now rather than on the next scan, so the page comes back with the bar already moving.
+          archiveOldLogs(store, installs, (m) => console.log(m)).catch((err) => console.error('archive failed:', err));
           redirect('/diagnostics#log-archive');
+          return;
+        }
+        case '/api/logs/progress': {
+          // Polled by the Log archive section while a pass runs; null once nothing is running.
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(JSON.stringify(archiveProgress()));
           return;
         }
         case '/api/logs/restore': {

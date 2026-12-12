@@ -147,28 +147,35 @@ export async function* readZipEntryRange(
 }
 
 /** Length and CRC-32 of a stream. */
-export async function streamDigest(stream: Readable): Promise<{ size: number; crc: number }> {
+export async function streamDigest(
+  stream: Readable,
+  onBytes?: (n: number) => void,
+): Promise<{ size: number; crc: number }> {
   let size = 0;
   let crc = 0;
   for await (const c of stream) {
     const chunk = c as Buffer;
     size += chunk.length;
     crc = crc32(chunk, crc);
+    onBytes?.(chunk.length);
   }
   return { size, crc: crc >>> 0 };
 }
 
-export function fileDigest(path: string): Promise<{ size: number; crc: number }> {
-  return streamDigest(createReadStream(path));
+export function fileDigest(path: string, onBytes?: (n: number) => void): Promise<{ size: number; crc: number }> {
+  return streamDigest(createReadStream(path), onBytes);
 }
 
 /**
  * Inflate the whole entry and check it against what the central directory promises. Returns the
  * digest it actually read, so a caller can also compare it with the source file.
  */
-export async function verifyZipEntry(zipPath: string): Promise<{ entry: ZipEntry; size: number; crc: number }> {
+export async function verifyZipEntry(
+  zipPath: string,
+  onBytes?: (n: number) => void,
+): Promise<{ entry: ZipEntry; size: number; crc: number }> {
   const entry = logEntry(zipPath);
-  const got = await streamDigest(openZipEntry(zipPath, entry));
+  const got = await streamDigest(openZipEntry(zipPath, entry), onBytes);
   if (got.size !== entry.size) throw new Error(`archive holds ${got.size} bytes, header says ${entry.size}`);
   if (got.crc !== entry.crc >>> 0) throw new Error('archive checksum does not match its header');
   return { entry, ...got };
@@ -184,6 +191,7 @@ export async function writeZip(
   dest: string,
   entryName: string,
   mtimeMs: number,
+  onBytes?: (n: number) => void,
 ): Promise<{ size: number; crc: number; compressedSize: number }> {
   const name = Buffer.from(entryName, 'utf8');
   const headerLen = 30 + name.length;
@@ -193,6 +201,7 @@ export async function writeZip(
     transform(chunk: Buffer, _enc, cb) {
       size += chunk.length;
       crc = crc32(chunk, crc);
+      onBytes?.(chunk.length);
       cb(null, chunk);
     },
   });

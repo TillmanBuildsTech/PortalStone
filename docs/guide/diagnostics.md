@@ -52,8 +52,10 @@ World of Warcraft starts a new combat log file every time you turn logging on, a
 any. A month of evenings is easily a couple of gigabytes. **Log archive**, on this page, zips old
 logs to win most of that space back without deleting anything. It is off until you turn it on.
 
-Tick **Zip combat logs older than**, pick 3, 7, 14 or 30 days and press **Save**. Within a minute
-PortalStone starts zipping, and then looks again every hour. A finished log shrinks to about a
+Tick **Zip combat logs older than**, pick 3, 7, 14 or 30 days and press **Save**. PortalStone
+starts zipping straight away, with a progress bar that shows which log it is on, how much is done
+and roughly how long is left. It works in the background, so you can leave the page. After that it
+looks again every hour. A finished log shrinks to about a
 twelfth of its size.
 
 - Each log becomes its own zip in `Logs\Archive`, named like the log, so Windows opens it with a
