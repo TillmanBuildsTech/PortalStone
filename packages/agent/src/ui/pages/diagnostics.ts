@@ -11,7 +11,7 @@ import type { Ctx } from '../context';
 import { itemNameConfigFromEnv, lastItemNameError } from '../../items';
 import { PROVIDERS } from '../../providers';
 import { VERSION } from '../../../../core/src/version';
-import { ARCHIVE_DAY_CHOICES, archiveBusy, archiveSettings, archiveSummary } from '../../archive';
+import { ARCHIVE_DAY_CHOICES, archiveProgress, archiveSettings, archiveSummary, type ArchiveProgress } from '../../archive';
 
 
 /** Updates: current version, the pre-release choice, last check, and what (if anything) is available. */
@@ -62,7 +62,7 @@ function archiveSection(ctx: Ctx): string {
   ).join('');
   // A zip is about a twelfth of the text it holds; say what turning it on would roughly free.
   const estimate = s.eligible > 0 ? ` (about ${size(Math.round(s.eligibleBytes * 0.92))} freed)` : '';
-  const busy = archiveBusy() ? '<li><span class="pill">working</span> zipping or unzipping logs now</li>' : '';
+  const running = archiveProgress();
   return `<div id="log-archive">${section(
     'log archive',
     `<ul class="plain">
@@ -71,9 +71,9 @@ function archiveSection(ctx: Ctx): string {
          s.archived ? `, ${size(s.archivedZipBytes)} on disk (${size(s.archivedTextBytes)} as text)` : ''
        }</li>
        <li>older than ${settings.days} days and ready to zip: <b>${plural(s.eligible, 'file')}</b>, ${size(s.eligibleBytes)}${estimate}</li>
-       ${last ? `<li>${esc(last)}</li>` : ''}
-       ${busy}
+       ${last && !running ? `<li>${esc(last)}</li>` : ''}
      </ul>
+     ${running ? progressBlock(running) : ''}
      <form class="form" method="post" action="/api/logs/archive">
        <input type="hidden" name="archive" value="off">
        <label><input type="checkbox" name="archive" value="on" autocomplete="off"${settings.enabled ? ' checked' : ''}>
@@ -87,7 +87,7 @@ function archiveSection(ctx: Ctx): string {
        and PortalStone keeps reading the zips, so your stats do not change. Other tools that read combat logs, such as
        uploaders, only see the text files: upload a log before it is zipped, or restore them.</div>
      ${
-       s.archived
+       s.archived && !running
          ? `<form class="form" method="post" action="/api/logs/restore">
               <button type="submit" class="linkbtn">Restore all as text</button>
               <span class="sub">Unzips every log in the Archive folder back into Logs and turns zipping off.</span>
@@ -96,6 +96,51 @@ function archiveSection(ctx: Ctx): string {
      }`,
     'zip old combat logs to save disk space, never delete them',
   )}</div>`;
+}
+
+/** The line under the bar. The page's script writes the same text as the pass moves on. */
+export function progressText(p: ArchiveProgress, now = Date.now()): string {
+  // Zipping reads each log twice (zip, then check), so show the logs' own size, not the bytes read.
+  const per = p.kind === 'zip' ? 2 : 1;
+  const frac = p.bytes > 0 ? p.bytesDone / p.bytes : 0;
+  const elapsed = now - p.startedAt;
+  let eta = '';
+  if (frac > 0.02 && elapsed > 3000) {
+    const left = Math.max(0, (elapsed * (1 - frac)) / frac / 1000);
+    eta = left < 60 ? ' · less than a minute left' : ` · about ${Math.round(left / 60)} min left`;
+  }
+  return `${p.kind === 'zip' ? 'Zipping' : 'Unzipping'} log ${Math.min(p.filesDone + 1, p.files)} of ${p.files} · ${size(
+    p.bytesDone / per,
+  )} of ${size(p.bytes / per)}${eta}`;
+}
+
+/**
+ * A live bar while a pass runs. It polls /api/logs/progress every second and reloads the page once
+ * the pass is over, so the counts and the last-run line above come back up to date.
+ */
+function progressBlock(p: ArchiveProgress): string {
+  const pct = p.bytes > 0 ? Math.round((p.bytesDone / p.bytes) * 1000) / 10 : 0;
+  return `<div class="archive-progress" id="archive-progress" role="status" aria-live="polite">
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"
+      aria-label="${p.kind === 'zip' ? 'Zipping old logs' : 'Unzipping logs'}"><i style="width:${pct}%"></i></div>
+    <div class="sub"><span data-text>${esc(progressText(p))}</span>
+      <span class="mono" data-file>${esc(p.current ?? '')}</span></div>
+    <div class="sub">This runs in the background: you can leave this page, and your stats keep updating meanwhile.</div>
+  </div>
+  <script>(function(){
+    var box=document.getElementById('archive-progress');if(!box)return;
+    var bar=box.querySelector('.bar'),fill=bar.querySelector('i'),text=box.querySelector('[data-text]'),file=box.querySelector('[data-file]');
+    function size(b){return b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?(b/1048576).toFixed(b>=10485760?0:1)+' MB':Math.round(b/1024)+' KB';}
+    function tick(){fetch('/api/logs/progress',{cache:'no-store'}).then(function(r){return r.json();}).then(function(p){
+      if(!p){location.reload();return;}
+      var per=p.kind==='zip'?2:1,f=p.bytes>0?p.bytesDone/p.bytes:0,el=Date.now()-p.startedAt,eta='';
+      if(f>0.02&&el>3000){var left=el*(1-f)/f/1000;eta=left<60?' \u00b7 less than a minute left':' \u00b7 about '+Math.round(left/60)+' min left';}
+      fill.style.width=(f*100).toFixed(1)+'%';bar.setAttribute('aria-valuenow',(f*100).toFixed(1));
+      text.textContent=(p.kind==='zip'?'Zipping':'Unzipping')+' log '+Math.min(p.filesDone+1,p.files)+' of '+p.files+' \u00b7 '+size(p.bytesDone/per)+' of '+size(p.bytes/per)+eta;
+      file.textContent=p.current||'';setTimeout(tick,1000);
+    }).catch(function(){setTimeout(tick,3000);});}
+    setTimeout(tick,1000);
+  })();</script>`;
 }
 
 /**

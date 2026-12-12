@@ -121,6 +121,8 @@ async function main(): Promise<void> {
   // deleted character) is logged once when it starts and once when it clears — not on every rescan.
   const trackedReason = new Map<number, string>();
 
+  // The archive pass a scan started, so a one-shot run can let it finish before closing the store.
+  let archivePass: Promise<unknown> = Promise.resolve();
   const runScan = async (): Promise<void> => {
     const t0 = Date.now();
     const fresh = discover(extra);
@@ -132,21 +134,17 @@ async function main(): Promise<void> {
     console.log(
       `scan: ${entries.length} log file(s), ${changed} updated, ${last.errors} error(s) · ${Date.now() - t0} ms`,
     );
-    // Opt-in: zip logs that are old, finished and fully read. Hourly, and right after the setting changes.
+    // Opt-in: zip logs that are old, finished and fully read. Hourly, and right after the setting
+    // changes (the settings form also starts one). It runs beside the scan loop, not inside it, so
+    // a first backlog of gigabytes never holds up a scan; the page shows its progress.
     if (archiveDue(store)) {
-      try {
-        const a = await archiveOldLogs(store, installs, (m) => console.log(m));
-        if (a && a.archived + a.kept + a.skipped > 0) {
-          console.log(
-            `archive: ${a.archived} log(s) zipped, ${Math.round(a.freedBytes / 1e6)} MB freed` +
-              (a.deferred ? `, ${a.deferred} left for the next pass` : ''),
-          );
-        }
-        // Not done yet: come back on the next scan rather than in an hour.
-        if (a?.deferred) store.setMeta('logs.archive.last_ms', '0');
-      } catch (err) {
-        console.warn(`  archive: ${(err as Error).message}`);
-      }
+      archivePass = archiveOldLogs(store, installs, (m) => console.log(m))
+        .then((a) => {
+          if (a && a.archived + a.kept + a.skipped > 0) {
+            console.log(`archive: ${a.archived} log(s) zipped, ${Math.round(a.freedBytes / 1e6)} MB freed`);
+          }
+        })
+        .catch((err) => console.warn(`  archive: ${(err as Error).message}`));
     }
     // Our own addon, when it is installed: seed the series a fresh install would otherwise make the
     // user pick by hand. Idempotent and cached, so it runs on every scan and costs one parse.
@@ -290,6 +288,7 @@ async function main(): Promise<void> {
   // below reads incrementally (skipping unchanged logs) instead of re-reading every file forever.
   force = false;
   if (!server) {
+    await archivePass;
     store.close();
     return;
   }

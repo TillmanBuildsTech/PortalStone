@@ -12,7 +12,9 @@
  *     zip stays and the .txt is retried on the next pass;
  *   - the scanner reads zips directly (discover.ts lists them under the log's own path), so stats
  *     never change when a log is archived and a full re-read after an update still sees it;
- *   - restoreArchives() puts every log back as plain text.
+ *   - restoreArchives() puts every log back as plain text;
+ *   - both run in the background, beside the scan loop rather than inside it, and report their
+ *     progress through archiveProgress() so the page can show a live bar.
  */
 import {
   createWriteStream,
@@ -40,8 +42,6 @@ export const ARCHIVE_DAY_CHOICES = [3, 7, 14, 30] as const;
 export const DEFAULT_ARCHIVE_DAYS = 7;
 /** a log touched more recently than this is never archived, whatever the age limit says */
 const QUIET_MS = DAY;
-/** stop starting new zips after this long in one pass, so the 60s scan loop is never held for minutes */
-const PASS_BUDGET_MS = 20_000;
 /** an enabled archive is looked at this often (and right away after the setting changes) */
 const PASS_INTERVAL_MS = 60 * 60_000;
 
@@ -154,7 +154,7 @@ function tryUnlink(path: string): void {
 }
 
 /** Zip one log, verify the zip, then remove the .txt. Never removes the .txt unless the zip checks out. */
-export async function archiveLog(file: LogInfo): Promise<ArchiveOutcome> {
+export async function archiveLog(file: LogInfo, onBytes?: (n: number) => void): Promise<ArchiveOutcome> {
   const name = basename(file.path);
   const dir = join(dirname(file.path), ARCHIVE_DIR);
   const dest = join(dir, name.replace(/\.txt$/i, '') + '.zip');
@@ -174,7 +174,7 @@ export async function archiveLog(file: LogInfo): Promise<ArchiveOutcome> {
   // finish the job when it holds exactly this log.
   if (existsSync(dest)) {
     try {
-      const [zipped, original] = await Promise.all([verifyZipEntry(dest), fileDigest(file.path)]);
+      const [zipped, original] = await Promise.all([verifyZipEntry(dest, onBytes), fileDigest(file.path, onBytes)]);
       if (zipped.size !== original.size || zipped.crc !== original.crc) {
         return { action: 'skipped', reason: 'an archive with this name holds a different log' };
       }
@@ -186,13 +186,13 @@ export async function archiveLog(file: LogInfo): Promise<ArchiveOutcome> {
 
   tryUnlink(tmp);
   try {
-    const written = await writeZip(file.path, tmp, name, file.mtimeMs);
+    const written = await writeZip(file.path, tmp, name, file.mtimeMs, onBytes);
     const after = statSync(file.path);
     if (after.size !== file.bytes || Math.round(after.mtimeMs) !== file.mtimeMs || written.size !== file.bytes) {
       tryUnlink(tmp);
       return { action: 'skipped', reason: 'the log changed while it was being zipped' };
     }
-    const check = await verifyZipEntry(tmp);
+    const check = await verifyZipEntry(tmp, onBytes);
     if (check.size !== written.size || check.crc !== written.crc) {
       tryUnlink(tmp);
       return { action: 'skipped', reason: 'the zip did not read back identical to the log' };
@@ -212,39 +212,71 @@ export function archiveBusy(): boolean {
   return busy;
 }
 
+/**
+ * What a running pass is doing, for the live bar. Zipping reads each log twice (once to zip it,
+ * once to check the zip), so its `bytes` is twice the logs' size; restoring reads each once.
+ */
+export interface ArchiveProgress {
+  kind: 'zip' | 'restore';
+  files: number;
+  filesDone: number;
+  bytes: number;
+  bytesDone: number;
+  /** the log being worked on now */
+  current: string | null;
+  startedAt: number;
+}
+
+let progress: ArchiveProgress | null = null;
+export function archiveProgress(): ArchiveProgress | null {
+  return progress ? { ...progress } : null;
+}
+
 export interface ArchivePassResult {
   archived: number;
   freedBytes: number;
   kept: number;
   skipped: number;
-  /** candidates left for a later pass because this one ran out of time */
-  deferred: number;
 }
 
-/** One pass over every install: archive what is ready, within a time budget. */
+/**
+ * One pass over every install: archive everything that is ready. Callers start it without waiting
+ * on it; a pass already running makes a second call return null at once.
+ */
 export async function archiveOldLogs(
   store: Store,
   installs: InstallInfo[],
   log: (msg: string) => void = () => {},
-  opts: { now?: number; budgetMs?: number } = {},
+  opts: { now?: number } = {},
 ): Promise<ArchivePassResult | null> {
   if (busy) return null;
   const settings = archiveSettings(store);
   if (!settings.enabled) return null;
   busy = true;
-  const res: ArchivePassResult = { archived: 0, freedBytes: 0, kept: 0, skipped: 0, deferred: 0 };
+  const res: ArchivePassResult = { archived: 0, freedBytes: 0, kept: 0, skipped: 0 };
   try {
-    const started = Date.now();
-    const budget = opts.budgetMs ?? PASS_BUDGET_MS;
     const todo = archiveCandidates(store, installs, settings.days, opts.now ?? Date.now()).sort(
       (a, b) => a.mtimeMs - b.mtimeMs,
     );
-    for (const [i, file] of todo.entries()) {
-      if (Date.now() - started > budget) {
-        res.deferred = todo.length - i;
-        break;
-      }
-      const out = await archiveLog(file);
+    const p: ArchiveProgress = {
+      kind: 'zip',
+      files: todo.length,
+      filesDone: 0,
+      bytes: todo.reduce((a, f) => a + 2 * f.bytes, 0),
+      bytesDone: 0,
+      current: null,
+      startedAt: Date.now(),
+    };
+    if (todo.length > 0) progress = p;
+    for (const file of todo) {
+      p.current = basename(file.path);
+      const before = p.bytesDone;
+      const out = await archiveLog(file, (n) => {
+        // never run past this file's share, whichever path archiveLog took
+        p.bytesDone = Math.min(before + 2 * file.bytes, p.bytesDone + n);
+      });
+      p.bytesDone = before + 2 * file.bytes;
+      p.filesDone++;
       if (out.action === 'archived') {
         // Keep the live install list in step, so pages show the zip before the next discovery.
         file.archive = out.archive;
@@ -265,6 +297,7 @@ export async function archiveOldLogs(
     return res;
   } finally {
     busy = false;
+    progress = null;
   }
 }
 
@@ -281,7 +314,7 @@ export interface RestoreResult {
 }
 
 /** Unzip one archived log back to its .txt, verify it, then remove the zip. */
-export async function restoreLog(file: LogInfo): Promise<'restored' | string> {
+export async function restoreLog(file: LogInfo, onBytes?: (n: number) => void): Promise<'restored' | string> {
   if (!file.archive) return 'not archived';
   if (existsSync(file.path)) return 'a log with that name is already there';
   const tmp = `${file.path}.partial`;
@@ -294,6 +327,7 @@ export async function restoreLog(file: LogInfo): Promise<'restored' | string> {
       transform(chunk: Buffer, _enc, cb) {
         size += chunk.length;
         crc = crc32(chunk, crc);
+        onBytes?.(chunk.length);
         cb(null, chunk);
       },
     });
@@ -327,29 +361,46 @@ export async function restoreArchives(
   const res: RestoreResult = { restored: 0, skipped: 0 };
   try {
     saveArchiveSettings(store, { ...archiveSettings(store), enabled: false });
-    for (const install of installs) {
-      for (const flavor of install.flavors) {
-        for (const file of flavor.logs) {
-          if (!file.archive || basename(dirname(file.archive)) !== ARCHIVE_DIR) continue;
-          const out = await restoreLog(file);
-          if (out === 'restored') {
-            res.restored++;
-            delete file.archive;
-            file.mtimeMs = Math.round(statSync(file.path).mtimeMs);
-          }
-          else {
-            res.skipped++;
-            log(`  restore: left ${basename(file.archive)} (${out})`);
-          }
-        }
-        removeEmptyArchiveDir(join(flavor.dir, 'Logs', ARCHIVE_DIR));
+    const todo = installs.flatMap((i) =>
+      i.flavors.flatMap((f) => f.logs.filter((l) => l.archive && basename(dirname(l.archive)) === ARCHIVE_DIR)),
+    );
+    const p: ArchiveProgress = {
+      kind: 'restore',
+      files: todo.length,
+      filesDone: 0,
+      bytes: todo.reduce((a, f) => a + f.bytes, 0),
+      bytesDone: 0,
+      current: null,
+      startedAt: Date.now(),
+    };
+    if (todo.length > 0) progress = p;
+    for (const file of todo) {
+      const zip = file.archive!;
+      p.current = basename(file.path);
+      const before = p.bytesDone;
+      const out = await restoreLog(file, (n) => {
+        p.bytesDone = Math.min(before + file.bytes, p.bytesDone + n);
+      });
+      p.bytesDone = before + file.bytes;
+      p.filesDone++;
+      if (out === 'restored') {
+        res.restored++;
+        delete file.archive;
+        file.mtimeMs = Math.round(statSync(file.path).mtimeMs);
+      } else {
+        res.skipped++;
+        log(`  restore: left ${basename(zip)} (${out})`);
       }
+    }
+    for (const install of installs) {
+      for (const flavor of install.flavors) removeEmptyArchiveDir(join(flavor.dir, 'Logs', ARCHIVE_DIR));
     }
     store.setMeta('logs.archive.result', JSON.stringify({ at: Date.now(), ...res }));
     log(`restore: ${res.restored} log(s) unzipped, ${res.skipped} left as zips`);
     return res;
   } finally {
     busy = false;
+    progress = null;
   }
 }
 

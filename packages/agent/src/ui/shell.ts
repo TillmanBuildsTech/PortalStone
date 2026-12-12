@@ -604,6 +604,11 @@ tr:target td:first-child { box-shadow: inset 3px 0 0 var(--accent-bright); }
 .log-errors { margin: 18px 0 8px; scroll-margin-top: 70px; }
 .log-errors h2 { margin-top: 0; color: #ff9b93; }
 .diag-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 32px; align-items: start; }
+.archive-progress { margin: 12px 0 4px; }
+.archive-progress .bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden;
+  border: 1px solid rgba(200,170,110,.25); margin-bottom: 6px; }
+.archive-progress .bar i { display: block; height: 100%; background: var(--accent); transition: width .6s ease; }
+.archive-progress .mono { margin-left: 6px; color: var(--ink-faint); }
 .diag-fold > summary { list-style: none; cursor: pointer; }
 .diag-fold > summary::-webkit-details-marker { display: none; }
 .diag-fold > summary h2::after { content: "show"; margin-left: auto; padding-left: 12px; font-size: 11px; font-weight: 500;

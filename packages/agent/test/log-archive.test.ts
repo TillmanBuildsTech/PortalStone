@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { archiveLog, archiveOldLogs, archiveSettings, archiveSummary, restoreArchives, saveArchiveSettings } from '../src/archive';
+import { archiveLog, archiveOldLogs, archiveProgress, archiveSettings, archiveSummary, restoreArchives, saveArchiveSettings } from '../src/archive';
 import { scanFlavor, type InstallInfo } from '../src/discover';
+import { progressText } from '../src/ui/pages/diagnostics';
 import { scan } from '../src/scan';
 import { Store } from '../src/store';
 import { makeLog } from '../../core/src/testing/makeLog';
@@ -189,6 +190,26 @@ describe('log archiving', () => {
     expect(logs.map((l) => [l.path.endsWith('WoWCombatLog-111226_172753.txt'), !!l.archive])).toContainEqual([true, true]);
     const entries = await scan(f.store, f.installs());
     expect(entries.map((e) => e.action)).toEqual(['ingested', 'ingested']);
+    f.store.close();
+  });
+
+  it('reports progress while a pass runs, and nothing once it is done', async () => {
+    const f = flavor([
+      { name: 'WoWCombatLog-111226_172753.txt', ageDays: 20 },
+      { name: 'WoWCombatLog-112026_195425.txt', ageDays: 10 },
+      { name: 'WoWCombatLog-121126_200009.txt', ageDays: 0 },
+    ]);
+    await scan(f.store, f.installs());
+    saveArchiveSettings(f.store, { enabled: true, days: 7 });
+    const pass = archiveOldLogs(f.store, f.installs());
+    // The pass sets its progress before its first await, so a page rendered right after Save shows it.
+    const p = archiveProgress();
+    expect(p).toMatchObject({ kind: 'zip', files: 2, filesDone: 0 });
+    expect(progressText(p!)).toMatch(/^Zipping log 1 of 2 · /);
+    // A second pass while one runs is refused, not queued.
+    expect(await archiveOldLogs(f.store, f.installs())).toBeNull();
+    await pass;
+    expect(archiveProgress()).toBeNull();
     f.store.close();
   });
 });
