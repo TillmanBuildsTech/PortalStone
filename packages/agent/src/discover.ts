@@ -1,11 +1,13 @@
 /**
  * Read-only discovery of World of Warcraft installs.
  *
- * Never writes to the game directory. Everything here is exists/readdir/stat, and the only paths
- * we ever open for writing live under the app's own data directory.
+ * Never writes to the game directory. Everything here is exists/readdir/stat (and reading a zip's
+ * directory), and the only paths we ever open for writing live under the app's own data directory.
+ * The one feature that does write there, opt-in log archiving, lives in archive.ts.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { logEntry } from '../../core/src/zip';
 
 export interface SavedVarFile {
   name: string;
@@ -20,10 +22,17 @@ export interface AccountInfo {
 }
 
 export interface LogInfo {
+  /** the log's own .txt path, kept even once it is archived: it is the log's identity in the store */
   path: string;
+  /** uncompressed size */
   bytes: number;
   mtimeMs: number;
+  /** the zip holding this log, when the .txt itself is gone */
+  archive?: string;
 }
+
+/** Where archived logs go, inside the Logs folder. */
+export const ARCHIVE_DIR = 'Archive';
 
 export interface FlavorInfo {
   name: string;
@@ -82,14 +91,42 @@ function listLogs(flavorDir: string): LogInfo[] {
   const dir = join(flavorDir, 'Logs');
   if (!existsSync(dir)) return [];
   const out: LogInfo[] = [];
+  const seen = new Set<string>();
   for (const name of readdirSync(dir)) {
     if (!/^WoWCombatLog.*\.txt$/i.test(name)) continue;
     const path = join(dir, name);
     try {
       const st = statSync(path);
       out.push({ path, bytes: st.size, mtimeMs: Math.round(st.mtimeMs) });
+      seen.add(name.toLowerCase());
     } catch {
       /* file vanished mid-scan; ignore */
+    }
+  }
+  // Zipped logs: PortalStone's own archive folder, and zips someone made by hand next to the logs.
+  // A zip only stands in for its log when the .txt is gone; while both exist, the .txt is read.
+  const zipDirs = [join(dir, ARCHIVE_DIR), dir];
+  for (const zdir of zipDirs) {
+    let names: string[];
+    try {
+      names = readdirSync(zdir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/^WoWCombatLog.*\.zip$/i.test(name)) continue;
+      const archive = join(zdir, name);
+      try {
+        const entry = logEntry(archive);
+        const inner = basename(entry.name.replace(/\\/g, '/'));
+        const txt = /^WoWCombatLog.*\.txt$/i.test(inner) ? inner : name.replace(/\.zip$/i, '.txt');
+        if (seen.has(txt.toLowerCase())) continue;
+        const st = statSync(archive);
+        out.push({ path: join(dir, txt), bytes: entry.size, mtimeMs: Math.round(st.mtimeMs), archive });
+        seen.add(txt.toLowerCase());
+      } catch {
+        /* not a zip we can read (or mid-write): leave it alone */
+      }
     }
   }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);

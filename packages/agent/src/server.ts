@@ -12,6 +12,7 @@ import { dirname, extname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { InstallInfo } from './discover';
+import { ARCHIVE_DAY_CHOICES, archiveBusy, archiveSettings, restoreArchives, saveArchiveSettings } from './archive';
 import type { Store } from './store';
 import { page } from './ui/shell';
 import { esc } from './ui/format';
@@ -1494,6 +1495,39 @@ export function startServer(store: Store, installs: InstallInfo[], opts: ServerO
                 });
             });
           });
+          return;
+        }
+        case '/api/logs/archive': {
+          // The opt-in for zipping old combat logs. An unticked box sends nothing, so the hidden
+          // field is what says "off".
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to change log archiving.</p>', { active: 'diagnostics' });
+            break;
+          }
+          const form = await readForm(req);
+          const days = Number(form.get('days'));
+          saveArchiveSettings(store, {
+            enabled: form.getAll('archive').includes('on'),
+            days: (ARCHIVE_DAY_CHOICES as readonly number[]).includes(days) ? days : archiveSettings(store).days,
+          });
+          redirect('/diagnostics#log-archive');
+          return;
+        }
+        case '/api/logs/restore': {
+          if (req.method !== 'POST') {
+            status = 405;
+            body = page('Method not allowed', '<h1>405</h1><p>POST to restore archived logs.</p>', { active: 'diagnostics' });
+            break;
+          }
+          await readForm(req); // drain the body; the action carries no fields
+          // Unzipping can take a while; the page shows progress and refreshes on its own.
+          if (!archiveBusy()) {
+            restoreArchives(store, installs, (m) => console.log(m)).catch((err) =>
+              console.error('restore failed:', err),
+            );
+          }
+          redirect('/diagnostics#log-archive');
           return;
         }
         case '/diagnostics':

@@ -44,4 +44,30 @@ only. The same checkbox is on the update banner.
 matched and how sure it is, the game build, unknown lines and its state (*ok*, *no combat yet* or the
 error).
 
+A log read out of its zip has a *zipped* tag next to its name.
+
+## Zipping old combat logs
+
+World of Warcraft starts a new combat log file every time you turn logging on, and never removes
+any. A month of evenings is easily a couple of gigabytes. **Log archive**, on this page, zips old
+logs to win most of that space back without deleting anything. It is off until you turn it on.
+
+Tick **Zip combat logs older than**, pick 3, 7, 14 or 30 days and press **Save**. Within a minute
+PortalStone starts zipping, and then looks again every hour. A finished log shrinks to about a
+twelfth of its size.
+
+- Each log becomes its own zip in `Logs\Archive`, named like the log, so Windows opens it with a
+  double-click.
+- A log is only zipped once it is past the age you picked, PortalStone has read all of it without an
+  error, it is not your newest log, and nothing has written to it for a day.
+- The zip is read back in full and checked against the original before the original is removed. If
+  anything goes wrong, or another program still has the log open, the original stays.
+- PortalStone keeps reading the zips, so your history and stats stay the same, including when an
+  update re-reads every log.
+- Other tools that read combat logs, such as log uploaders, only see the text files. Upload a log
+  before it is old enough to be zipped.
+
+**Restore all as text** unzips every log in the Archive folder back into `Logs` and turns zipping
+off.
+
 [← Connect a phone](connect-a-phone.md) · [Troubleshooting →](troubleshooting.md)

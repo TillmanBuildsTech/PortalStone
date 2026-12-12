@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discover, type InstallInfo } from './discover';
 import { scan } from './scan';
+import { archiveDue, archiveOldLogs } from './archive';
 import type { Server } from 'node:http';
 import { listening, rebindServer, startServer, type LanController, type UpdateController } from './server';
 import {
@@ -131,6 +132,22 @@ async function main(): Promise<void> {
     console.log(
       `scan: ${entries.length} log file(s), ${changed} updated, ${last.errors} error(s) · ${Date.now() - t0} ms`,
     );
+    // Opt-in: zip logs that are old, finished and fully read. Hourly, and right after the setting changes.
+    if (archiveDue(store)) {
+      try {
+        const a = await archiveOldLogs(store, installs, (m) => console.log(m));
+        if (a && a.archived + a.kept + a.skipped > 0) {
+          console.log(
+            `archive: ${a.archived} log(s) zipped, ${Math.round(a.freedBytes / 1e6)} MB freed` +
+              (a.deferred ? `, ${a.deferred} left for the next pass` : ''),
+          );
+        }
+        // Not done yet: come back on the next scan rather than in an hour.
+        if (a?.deferred) store.setMeta('logs.archive.last_ms', '0');
+      } catch (err) {
+        console.warn(`  archive: ${(err as Error).message}`);
+      }
+    }
     // Our own addon, when it is installed: seed the series a fresh install would otherwise make the
     // user pick by hand. Idempotent and cached, so it runs on every scan and costs one parse.
     const sensor = readSensor(installs);

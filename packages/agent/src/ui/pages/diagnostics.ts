@@ -6,11 +6,12 @@
  * answer is usually on this page.
  */
 import { preReleaseToggle, baseName, failingCount, cards, logAnchor, metas, page, section, table } from '../shell';
-import { ago, esc, num } from '../format';
+import { ago, esc, num, plural, size } from '../format';
 import type { Ctx } from '../context';
 import { itemNameConfigFromEnv, lastItemNameError } from '../../items';
 import { PROVIDERS } from '../../providers';
 import { VERSION } from '../../../../core/src/version';
+import { ARCHIVE_DAY_CHOICES, archiveBusy, archiveSettings, archiveSummary } from '../../archive';
 
 
 /** Updates: current version, the pre-release choice, last check, and what (if anything) is available. */
@@ -36,11 +37,75 @@ function updatesSection(u: NonNullable<Ctx['update']>): string {
   );
 }
 
+/** Log archiving: the opt-in, what it would free, what it has done, and the way back. */
+function archiveSection(ctx: Ctx): string {
+  const settings = archiveSettings(ctx.store);
+  const s = archiveSummary(ctx.store, ctx.installs, settings.days);
+  let last = '';
+  try {
+    const r = JSON.parse(ctx.store.meta('logs.archive.result') ?? 'null') as
+      | { at: number; archived?: number; freedBytes?: number; kept?: number; skipped?: number; restored?: number }
+      | null;
+    if (r) {
+      last =
+        r.restored !== undefined
+          ? `last run ${ago(r.at)}: ${plural(r.restored, 'log')} unzipped back to text`
+          : `last run ${ago(r.at)}: ${plural(r.archived ?? 0, 'log')} zipped, ${size(r.freedBytes ?? 0)} freed` +
+            ((r.kept ?? 0) > 0 ? `, ${plural(r.kept ?? 0, 'log')} still open elsewhere (retried later)` : '') +
+            ((r.skipped ?? 0) > 0 ? `, ${num(r.skipped ?? 0)} left alone (see the service log)` : '');
+    }
+  } catch {
+    last = '';
+  }
+  const days = ARCHIVE_DAY_CHOICES.map(
+    (d) => `<option value="${d}"${d === settings.days ? ' selected' : ''}>${d} days</option>`,
+  ).join('');
+  // A zip is about a twelfth of the text it holds; say what turning it on would roughly free.
+  const estimate = s.eligible > 0 ? ` (about ${size(Math.round(s.eligibleBytes * 0.92))} freed)` : '';
+  const busy = archiveBusy() ? '<li><span class="pill">working</span> zipping or unzipping logs now</li>' : '';
+  return `<div id="log-archive">${section(
+    'log archive',
+    `<ul class="plain">
+       <li>combat logs as text: <b>${plural(s.logs - s.archived, 'file')}</b>, ${size(s.textBytes)}</li>
+       <li>zipped: <b>${plural(s.archived, 'file')}</b>${
+         s.archived ? `, ${size(s.archivedZipBytes)} on disk (${size(s.archivedTextBytes)} as text)` : ''
+       }</li>
+       <li>older than ${settings.days} days and ready to zip: <b>${plural(s.eligible, 'file')}</b>, ${size(s.eligibleBytes)}${estimate}</li>
+       ${last ? `<li>${esc(last)}</li>` : ''}
+       ${busy}
+     </ul>
+     <form class="form" method="post" action="/api/logs/archive">
+       <input type="hidden" name="archive" value="off">
+       <label><input type="checkbox" name="archive" value="on" autocomplete="off"${settings.enabled ? ' checked' : ''}>
+         Zip combat logs older than</label>
+       <select name="days" class="unit">${days}</select>
+       <button type="submit" class="linkbtn">Save</button>
+     </form>
+     <div class="sub">Each old log becomes its own zip in <span class="mono">Logs\\Archive</span>, which Windows opens with a
+       double-click. A log is only zipped once PortalStone has read all of it, it is not the newest log, and nothing has
+       written to it for a day. The zip is read back and checked against the original before the original is removed,
+       and PortalStone keeps reading the zips, so your stats do not change. Other tools that read combat logs, such as
+       uploaders, only see the text files: upload a log before it is zipped, or restore them.</div>
+     ${
+       s.archived
+         ? `<form class="form" method="post" action="/api/logs/restore">
+              <button type="submit" class="linkbtn">Restore all as text</button>
+              <span class="sub">Unzips every log in the Archive folder back into Logs and turns zipping off.</span>
+            </form>`
+         : ''
+     }`,
+    'zip old combat logs to save disk space, never delete them',
+  )}</div>`;
+}
+
 export function renderDiagnostics(ctx: Ctx): string {
   const logs = ctx.store.logFiles();
   const last = ctx.lastScan;
   const failingTotal = failingCount(ctx);
 
+  const zipped = new Set(
+    ctx.installs.flatMap((i) => i.flavors.flatMap((f) => f.logs.filter((l) => l.archive).map((l) => l.path))),
+  );
   const logRows = [...logs].sort((a, b) => (b.last_error ? 1 : 0) - (a.last_error ? 1 : 0)).map((l) => {
     let layout = '—';
     if (l.layout) {
@@ -61,7 +126,9 @@ export function renderDiagnostics(ctx: Ctx): string {
     const read = Number(l.bytes) > 0 ? Math.round((Number(l.offset) / Number(l.bytes)) * 100) : 0;
     const path = String(l.path);
     return `<tr id="${logAnchor(path)}"${l.last_error ? ' class="err"' : ''}>
-      <td class="l"><div class="log-name">${esc(baseName(path))}</div><div class="mono log-path" title="${esc(path)}">${esc(path)}</div></td>
+      <td class="l"><div class="log-name">${esc(baseName(path))}${
+        zipped.has(path) ? ' <span class="pill" title="read from its zip in Logs\\Archive">zipped</span>' : ''
+      }</div><div class="mono log-path" title="${esc(path)}">${esc(path)}</div></td>
       <td>${num(Number(l.bytes))}</td>
       <td>${num(Number(l.offset))} <span class="sub">${read}%</span></td>
       <td class="l">${esc(layout)}</td>
@@ -151,6 +218,7 @@ export function renderDiagnostics(ctx: Ctx): string {
       }),
       'layout is what the parser calibrated to, with its confidence',
     )}
+    ${ctx.installs.length ? archiveSection(ctx) : ''}
     ${installsHtml || '<div class="notice">No World of Warcraft install found. Set PORTALSTONE_WOW_DIR to the install folder.</div>'}
     ${section(
       'item names',
