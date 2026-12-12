@@ -36,7 +36,10 @@ export async function scan(
         const state = opts.force ? undefined : store.logState(file.path);
         // Older versions stored "no combat" as an error; read those once more to clear it.
         const staleIdle = state?.last_error?.startsWith('no_damage_events:') ?? false;
-        if (state && !staleIdle && state.bytes === file.bytes && state.mtime_ms === file.mtimeMs) {
+        // An archived log never changes, so its size alone says whether it was read; its zip's
+        // timestamp can move if the file is copied, and that must not cost a re-read.
+        const unchanged = state && state.bytes === file.bytes && (file.archive || state.mtime_ms === file.mtimeMs);
+        if (state && !staleIdle && unchanged) {
           entries.push({ path: file.path, flavor: flavor.name, action: 'skipped' });
           continue;
         }
@@ -71,6 +74,7 @@ export async function scan(
         const started = Date.now();
         const res = await ingest({
           path: file.path,
+          ...(file.archive ? { archive: file.archive } : {}),
           startOffset: offset,
           ...(layout ? { layout } : {}),
           ...(startZone ? { startZone } : {}),

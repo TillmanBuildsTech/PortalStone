@@ -89,9 +89,10 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${num(n)} ${n === 1 ? one : many}`;
 }
 
-/** 241 KB · 1.4 MB — file sizes, where a byte count is noise. */
+/** 241 KB · 1.4 MB · 1.8 GB — file sizes, where a byte count is noise. */
 export function size(bytes: number | null | undefined): string {
   const b = bytes ?? 0;
+  if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(b >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
   if (b >= 1024) return `${Math.round(b / 1024)} KB`;
   return `${b} B`;

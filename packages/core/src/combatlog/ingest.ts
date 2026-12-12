@@ -14,6 +14,7 @@
 import { createReadStream } from 'node:fs';
 import { Aggregator, type BagSnapshot, type SessionResult } from './aggregate';
 import { decode } from './decode';
+import { readZipEntryRange } from '../zip';
 import { splitFields } from './fields';
 import {
   CONFIDENT_SAMPLES,
@@ -28,7 +29,10 @@ import { zoneKind } from '../zones';
 import type { BagDrop } from '../bags';
 
 export interface IngestOptions {
+  /** the log's own path: its identity in the store, and where the year in its name is read from */
   path: string;
+  /** a zip holding the log, when it has been archived; read instead of `path` */
+  archive?: string;
   startOffset?: number;
   /**
    * A previously calibrated layout. The agent stores this per log file, so resuming a tail of
@@ -165,10 +169,14 @@ export async function* readLogLines(
   startOffset: number,
   maxBytes: number,
   chunkSize = 8 << 20,
+  archive?: string,
 ): AsyncGenerator<{ line: string; byteLength: number; complete: boolean }> {
   const opts: { start: number } & { end?: number } = { start: startOffset };
   if (maxBytes > 0) opts.end = startOffset + maxBytes - 1;
-  const stream = createReadStream(path, { ...opts, highWaterMark: chunkSize });
+  // An archived log is read out of its zip; offsets still count bytes of the original text.
+  const stream = archive
+    ? readZipEntryRange(archive, startOffset, maxBytes)
+    : createReadStream(path, { ...opts, highWaterMark: chunkSize });
   let carry: Buffer | null = null;
   for await (const chunk of stream) {
     const buf: Buffer = carry ? Buffer.concat([carry, chunk as Buffer]) : (chunk as Buffer);
@@ -235,7 +243,7 @@ export async function ingest(opts: IngestOptions): Promise<IngestResult> {
     buffered.length = 0;
   };
 
-  for await (const l of readLogLines(path, startOffset, maxBytes)) {
+  for await (const l of readLogLines(path, startOffset, maxBytes, undefined, opts.archive)) {
     if (!l.complete) {
       partialTail = true;
       break;
