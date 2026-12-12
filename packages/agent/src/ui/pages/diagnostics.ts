@@ -121,7 +121,7 @@ export function progressText(p: ArchiveProgress, now = Date.now()): string {
 function progressBlock(p: ArchiveProgress): string {
   const pct = p.bytes > 0 ? Math.round((p.bytesDone / p.bytes) * 1000) / 10 : 0;
   return `<div class="archive-progress" id="archive-progress" role="status" aria-live="polite">
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"
+    <div class="archive-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"
       aria-label="${p.kind === 'zip' ? 'Zipping old logs' : 'Unzipping logs'}"><i style="width:${pct}%"></i></div>
     <div class="sub"><span data-text>${esc(progressText(p))}</span>
       <span class="mono" data-file>${esc(p.current ?? '')}</span></div>
@@ -129,7 +129,7 @@ function progressBlock(p: ArchiveProgress): string {
   </div>
   <script>(function(){
     var box=document.getElementById('archive-progress');if(!box)return;
-    var bar=box.querySelector('.bar'),fill=bar.querySelector('i'),text=box.querySelector('[data-text]'),file=box.querySelector('[data-file]');
+    var bar=box.querySelector('.archive-bar'),fill=bar.querySelector('i'),text=box.querySelector('[data-text]'),file=box.querySelector('[data-file]');
     function size(b){return b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?(b/1048576).toFixed(b>=10485760?0:1)+' MB':Math.round(b/1024)+' KB';}
     function tick(){fetch('/api/logs/progress',{cache:'no-store'}).then(function(r){return r.json();}).then(function(p){
       if(!p){location.reload();return;}
