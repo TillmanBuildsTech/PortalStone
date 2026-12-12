@@ -5,8 +5,10 @@
  * The Barrens all report id 1; Undercity and Tirisfal Glades both report 0), so the id is a
  * continent/world hint at best. Names are the only stable key in the log.
  *
- * Anything not listed is a plain 'zone', which is the safe default: the entry still appears as
- * its own segment, it just isn't labelled as an instance.
+ * Anything not listed falls back to the instance difficulty its ZONE_CHANGE carried: WoW Forever
+ * adds dungeons of its own (Krol'dok Stronghold) that no list knows, and the difficulty is what
+ * says they are instances. With no difficulty it is a plain 'zone', the safe default: the entry
+ * still appears as its own segment, it just isn't labelled as an instance.
  */
 export type ZoneKind = 'battleground' | 'dungeon' | 'raid' | 'city' | 'zone';
 
@@ -60,9 +62,19 @@ const KIND_BY_NAME: Record<string, ZoneKind> = {
   Naxxramas: 'raid',
 };
 
-export function zoneKind(name: string | null | undefined): ZoneKind {
-  if (!name) return 'zone';
-  return KIND_BY_NAME[name] ?? 'zone';
+/** Raid difficulty ids (10, 25, 40 and 20 player, normal and heroic); any other non-zero id is a dungeon. */
+const RAID_DIFFICULTIES = new Set([3, 4, 5, 6, 7, 9, 14, 15, 16, 17, 148, 175, 176, 185, 186, 215, 226]);
+
+export function zoneKind(name: string | null | undefined, difficulty = 0): ZoneKind {
+  const listed = name ? KIND_BY_NAME[name] : undefined;
+  if (listed) return listed;
+  if (!difficulty) return 'zone';
+  return RAID_DIFFICULTIES.has(difficulty) ? 'raid' : 'dungeon';
+}
+
+/** The difficulty that stands for a kind, to seed a resumed read with what the stored row knew. */
+export function difficultyFor(kind: string | null | undefined): number {
+  return kind === 'raid' ? 9 : kind === 'dungeon' ? 1 : 0;
 }
 
 /** Instances are the runs worth listing on their own; open-world zones roll up into a session. */

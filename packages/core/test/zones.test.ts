@@ -19,4 +19,12 @@ describe('zoneKind', () => {
     expect(zoneKind(null)).toBe('zone');
     expect(isInstance(zoneKind('Elwynn Forest'))).toBe(false);
   });
+
+  it("labels an unlisted instance by the difficulty on its zone line (Forever's own dungeons)", () => {
+    expect(zoneKind("Krol'dok Stronghold", 1)).toBe('dungeon');
+    expect(zoneKind('Some New Raid', 9)).toBe('raid');
+    expect(zoneKind('Elwynn Forest', 0)).toBe('zone');
+    // A listed name wins over the difficulty.
+    expect(zoneKind('Ironforge', 1)).toBe('city');
+  });
 });

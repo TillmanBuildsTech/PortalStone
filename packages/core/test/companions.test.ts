@@ -127,10 +127,10 @@ describe('companion collection', () => {
     let i = 0;
     const push = (ev: LogEvent) => agg.push(ev, 0, i++);
     // zone 1: grouped with ALLY
-    push({ t: 'zone', ms: 1000, zoneId: 1, zoneName: 'The Barrens' });
+    push({ t: 'zone', ms: 1000, zoneId: 1, zoneName: 'The Barrens', difficulty: 0 });
     push(dmg(1100, { guid: ALLY, name: 'Ally', flags: PARTY_PLAYER }, { guid: MOB, name: 'Boar', flags: MOB_FLAGS }));
     // zone 2 (a long gap so the zone splits): grouped with RAIDER
-    push({ t: 'zone', ms: 2000, zoneId: 2, zoneName: 'Wailing Caverns' });
+    push({ t: 'zone', ms: 2000, zoneId: 2, zoneName: 'Wailing Caverns', difficulty: 0 });
     push(dmg(2100, { guid: RAIDER, name: 'Raider', flags: RAID_PLAYER }, { guid: MOB, name: 'Boar', flags: MOB_FLAGS }));
     agg.finish();
 
