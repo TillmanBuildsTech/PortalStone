@@ -508,6 +508,8 @@ export interface EncounterResult {
 export interface ZoneSegment {
   name: string;
   zoneId: number | null;
+  /** highest instance difficulty the zone lines reported here (0 in the open world) */
+  difficulty: number;
   startMs: number;
   endMs: number;
   /** everything that happened while in this zone */
@@ -547,7 +549,7 @@ export interface AggregatorOptions {
   /** guids belonging to the player, for logs where affiliation flags are unreliable */
   selfGuids?: string[];
   /** zone already in effect when the first byte is read (resumed reads) */
-  startZone?: { id: number | null; name: string };
+  startZone?: { id: number | null; name: string; difficulty?: number };
   /**
    * Character already known when the first byte is read. A resumed read starts mid-session, after
    * the events that identified the player, so without this the re-read session would have no name.
@@ -564,6 +566,7 @@ export class Aggregator {
   projectId: number | null = null;
   zoneId: number | null = null;
   zoneName = '';
+  private zoneDifficulty = 0;
   offsetMin: number | null = null;
   firstMs = 0;
   lastMs = 0;
@@ -610,6 +613,7 @@ export class Aggregator {
     if (opts.startZone) {
       this.zoneId = opts.startZone.id;
       this.zoneName = opts.startZone.name;
+      this.zoneDifficulty = opts.startZone.difficulty ?? 0;
     }
     if (opts.startSelf) {
       this.selfGuid = opts.startSelf.guid;
@@ -791,6 +795,7 @@ export class Aggregator {
     return {
       name: this.zoneName || 'unknown',
       zoneId: this.zoneId,
+      difficulty: this.zoneDifficulty,
       startMs: ms,
       endMs: ms,
       bag: new Bag(),
@@ -976,14 +981,19 @@ export class Aggregator {
       this.bagDrops.noteZone(next);
       const cur = this.cur ? this.cur.zones[this.cur.zones.length - 1] : undefined;
       if (cur && this.sameArea(cur.name, next)) {
-        // Same place under a different label: keep the segment, keep the first name.
+        // Same place under a different label: keep the segment, keep the first name. A portal can
+        // flicker the difficulty to 0 for a line, so the segment keeps the highest it saw.
         if (ev.zoneId !== null) this.zoneId = ev.zoneId;
+        this.zoneDifficulty = ev.difficulty;
+        if (ev.difficulty > cur.difficulty) cur.difficulty = ev.difficulty;
         return;
       }
       // A log can start with activity just before the first real zone line. That is this zone.
       if (cur && cur.name === 'unknown' && ev.zoneName && ms - cur.startMs < 20_000) {
         cur.name = ev.zoneName;
         cur.zoneId = ev.zoneId;
+        cur.difficulty = ev.difficulty;
+        this.zoneDifficulty = ev.difficulty;
         this.zoneName = ev.zoneName;
         this.zoneId = ev.zoneId;
         this.cur!.zoneName = ev.zoneName;
@@ -993,6 +1003,7 @@ export class Aggregator {
       if (this.cur) this.closeSegment(this.cur, ms);
       if (ev.zoneName) this.zoneName = ev.zoneName;
       if (ev.zoneId !== null) this.zoneId = ev.zoneId;
+      this.zoneDifficulty = ev.difficulty;
       // A zone change ends the zone segment and the encounter, but not the play session: this
       // player crossed 99 zones in one evening, and every real visit is worth its own row.
       this.closeEncounter(null, ms);

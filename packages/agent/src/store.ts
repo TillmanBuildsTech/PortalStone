@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { SessionSnapshot } from '../../core/src/combatlog/ingest';
 import type { BagSnapshot } from '../../core/src/combatlog/aggregate';
 import type { BagDrop } from '../../core/src/bags';
+import { difficultyFor } from '../../core/src/zones';
 
 /**
  * Bumped when the derived data gains a dimension that an older database cannot have. A mismatch
@@ -26,7 +27,9 @@ import type { BagDrop } from '../../core/src/bags';
 // session row and its ability tables, and only the log has the numbers to put them back.
 // 11: two bosses pulled together (Zul'Farrak's Nekrum and Sezz'ziz) each keep their own result.
 // Older reads closed the first as a pull with no outcome, which showed as a wipe.
-const DETAIL_SCHEMA = '11';
+// 12: dungeons no list knows (WoW Forever's own, such as Krol'dok Stronghold) are told apart by
+// the instance difficulty on their zone line, which older reads discarded.
+const DETAIL_SCHEMA = '12';
 
 
 const SCHEMA = `
@@ -1015,18 +1018,18 @@ export class Store {
    * Zone in effect at the start of the newest session for a log — i.e. the zone the first segment
    * of that session carries, not the session's headline zone. This is what a resumed read needs.
    */
-  lastSessionZone(logPath: string): { id: number | null; name: string } | null {
+  lastSessionZone(logPath: string): { id: number | null; name: string; difficulty: number } | null {
     const row = this.db
       .prepare(
-        `SELECT z.zone_id, z.zone_name
+        `SELECT z.zone_id, z.zone_name, z.kind
            FROM zone_segment z JOIN session s ON s.id = z.session_id
           WHERE s.log_path = ?
           ORDER BY s.start_ms DESC, z.start_ms ASC
           LIMIT 1`,
       )
-      .get(logPath) as { zone_id: number | null; zone_name: string | null } | undefined;
+      .get(logPath) as { zone_id: number | null; zone_name: string | null; kind: string | null } | undefined;
     if (!row) return null;
-    return { id: row.zone_id, name: row.zone_name ?? '' };
+    return { id: row.zone_id, name: row.zone_name ?? '', difficulty: difficultyFor(row.kind) };
   }
 
   /**

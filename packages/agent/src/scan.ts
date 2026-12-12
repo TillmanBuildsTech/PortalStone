@@ -54,7 +54,7 @@ export async function scan(
         // A resumed read starts *after* the ZONE_CHANGE that set the zone, so the re-read session
         // would begin with no zone at all ("unknown"). Seed it from the session being re-read; if
         // that is unknown too, re-read the file from the top once and recover it properly.
-        let startZone: { id: number | null; name: string } | undefined;
+        let startZone: { id: number | null; name: string; difficulty: number } | undefined;
         // Same reasoning for identity: the resumed read starts after the events that named the
         // player, so hand the previously stored character back in.
         let startSelf: { guid: string | null; name: string | null } | undefined;

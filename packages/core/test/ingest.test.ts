@@ -364,3 +364,13 @@ describe('ingest — two bosses pulled together', () => {
     expect(encs[1]!.damageDone).toBeGreaterThan(0);
   });
 });
+
+describe('ingest — instances no list knows', () => {
+  it("reads a dungeon from the difficulty on its zone line", async () => {
+    const res = await ingest({
+      path: file('kroldok.txt', makeLog({ ...BASE, encounter: null, zone: { id: 1, name: "Krol'dok Stronghold", difficulty: 1 } })),
+    });
+    if (!res.ok) throw new Error('ingest failed');
+    expect(res.sessions[0]!.zones.map((z) => [z.name, z.kind])).toEqual([["Krol'dok Stronghold", 'dungeon']]);
+  });
+});

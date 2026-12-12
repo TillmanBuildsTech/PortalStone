@@ -24,7 +24,7 @@ export const BAG_SPELL = 429961;
 
 export type LogEvent =
   | { t: 'version'; advanced: boolean | null; build: string; projectId: number | null }
-  | { t: 'zone'; ms: number; zoneId: number | null; zoneName: string }
+  | { t: 'zone'; ms: number; zoneId: number | null; zoneName: string; difficulty: number }
   | {
       t: 'encounterStart';
       ms: number;
@@ -192,8 +192,10 @@ export function decode(event: string, params: string[], ms: number, layout: Layo
     const idRaw = at(params, o);
     const id = num(idRaw);
     const name = unquote(at(params, o + 1));
+    // The instance difficulty: 0 in the open world, set inside a dungeon, raid or battleground.
+    const difficulty = num(at(params, o + 2)) ?? 0;
     return {
-      event: { t: 'zone', ms, zoneId: id, zoneName: name || (id === null ? idRaw : '') },
+      event: { t: 'zone', ms, zoneId: id, zoneName: name || (id === null ? idRaw : ''), difficulty },
     };
   }
 

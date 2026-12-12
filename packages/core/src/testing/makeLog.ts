@@ -24,7 +24,7 @@ export interface MakeLogOptions {
   /** null = classic-era style timestamps with no year */
   year?: number | null;
   offsetMin?: number;
-  zone?: { id: number; name: string } | null;
+  zone?: { id: number; name: string; difficulty?: number } | null;
   /** a second zone, entered mid-log: damage after it is attributed to that zone */
   zone2?: { id: number; name: string } | null;
   /** a change straight back out of zone2, so the fixture can produce A -> B -> A */
@@ -201,7 +201,7 @@ export function makeLog(opts: MakeLogOptions = {}): string {
   if (opts.header ?? true) {
     line(`COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,${advanced ? '1' : '0'},BUILD_VERSION,1.60.1,PROJECT_ID,18`);
   }
-  if (opts.zone) line(`ZONE_CHANGE,${opts.zone.id},"${opts.zone.name}"`);
+  if (opts.zone) line(`ZONE_CHANGE,${opts.zone.id},"${opts.zone.name}"${opts.zone.difficulty !== undefined ? `,${opts.zone.difficulty}` : ''}`);
   if (opts.encounter) {
     line(
       `ENCOUNTER_START,${infoGuid ? '0000000000000000,' : ''}${opts.encounter.id},"${opts.encounter.name}",${opts.encounter.difficulty},${opts.encounter.size}`,

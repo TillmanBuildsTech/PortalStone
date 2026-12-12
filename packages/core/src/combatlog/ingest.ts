@@ -41,7 +41,7 @@ export interface IngestOptions {
    * Zone in effect at startOffset. Resuming mid-file skips the ZONE_CHANGE that set it, and a
    * session whose first segment has no zone is useless, so the caller supplies the last known one.
    */
-  startZone?: { id: number | null; name: string };
+  startZone?: { id: number | null; name: string; difficulty?: number };
   /** Character in effect at startOffset: a resumed read never sees the events that identified them. */
   startSelf?: { guid: string | null; name: string | null };
   sessionGapMs?: number;
@@ -407,7 +407,7 @@ function snapshotSession(s: SessionResult): SessionSnapshot {
     zones: s.zones.map((z) => ({
       zoneId: z.zoneId,
       name: z.name,
-      kind: zoneKind(z.name),
+      kind: zoneKind(z.name, z.difficulty),
       startMs: z.startMs,
       endMs: z.endMs,
       ...z.bag.snapshot(),
