@@ -2,7 +2,7 @@
 // and starts it again whenever it exits (which is also how a self-update takes effect).
 //
 //   PortalStone.exe           run (what the sign-in entry does)
-//   PortalStone.exe --open    run if needed, then open the page (the Start menu shortcut)
+//   PortalStone.exe --open    run if needed, then open the page (the Start menu and desktop shortcuts)
 //   PortalStone.exe --stop    stop the running copy (setup and uninstall)
 //
 // Built with the C# compiler that ships with Windows (see scripts/build-installer.mjs), so it must

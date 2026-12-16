@@ -158,8 +158,8 @@ irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/install
 ```
 
 It installs for your Windows account only, needs nothing else installed, and runs quietly in the
-background from the time you sign in. Open it any time from **PortalStone** in the Start menu. It
-looks for new data every 60 seconds.
+background from the time you sign in. Open it any time from the **PortalStone** shortcut on your
+desktop or in the Start menu, or at <http://127.0.0.1:48120>. It looks for new data every 60 seconds.
 
 ### Verify your download
 
@@ -223,7 +223,7 @@ More answers are in the [troubleshooting guide](docs/guide/troubleshooting.md).
 
 | Problem | What to do |
 | --- | --- |
-| The page does not load | Open **PortalStone** from the Start menu. If it still fails, check `%LOCALAPPDATA%\PortalStone\logs\portalstone.log` |
+| The page does not load | Open **PortalStone** from the desktop or the Start menu. If it still fails, check `%LOCALAPPDATA%\PortalStone\logs\portalstone.log` |
 | The wrong game folder was chosen | Run setup again and pick the right one |
 | No sessions | Check that combat logging was on while you played (`/psense`) |
 | Sensor page is empty | Check the addon is enabled, then `/reload` |

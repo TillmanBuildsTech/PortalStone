@@ -22,6 +22,9 @@ OutputDir={#OutputDir}
 OutputBaseFilename=PortalStone-Setup-{#AppVersion}
 UninstallDisplayIcon={app}\PortalStone.exe
 SetupIconFile=..\assets\brand\icons\portalstone.ico
+; Drawn by assets/brand/icons/generate.py; Setup picks the size that fits the screen's scaling.
+WizardImageFile=wizard-164.bmp,wizard-410.bmp
+WizardSmallImageFile=wizard-small-58.bmp,wizard-small-147.bmp
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -30,12 +33,16 @@ CloseApplications=no
 
 [Tasks]
 Name: autostart; Description: "Start PortalStone when I sign in to Windows (recommended)"
+Name: desktopicon; Description: "Put a PortalStone shortcut on my desktop"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\PortalStone"; Filename: "{app}\PortalStone.exe"; Parameters: "--open"
+; Both open the dashboard in the browser, starting PortalStone first if it is not running.
+; The icon is the one built into PortalStone.exe (scripts/build-installer.mjs).
+Name: "{autoprograms}\PortalStone"; Filename: "{app}\PortalStone.exe"; Parameters: "--open"; IconFilename: "{app}\PortalStone.exe"; Comment: "Open the PortalStone dashboard"
+Name: "{autodesktop}\PortalStone"; Filename: "{app}\PortalStone.exe"; Parameters: "--open"; IconFilename: "{app}\PortalStone.exe"; Comment: "Open the PortalStone dashboard"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PortalStone"; ValueData: """{app}\PortalStone.exe"""; Flags: uninsdeletevalue; Tasks: autostart
