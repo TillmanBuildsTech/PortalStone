@@ -4,7 +4,8 @@
     python assets/brand/icons/generate.py
 
 16, 24 and 32 px use a simplified gem (no facet lines, heavier strokes) so they stay crisp.
-Everything is written beside this script.
+Everything is written beside this script, except the setup wizard's images, which go to
+../../../installer (24-bit BMP, which every Inno Setup 6 reads).
 """
 import io, os, re, struct
 import resvg_py
@@ -88,3 +89,27 @@ padded(512, .66).save(out('pwa-maskable-512.png'), optimize=True)  # mark inside
 padded(400, .82).save(out('avatar-400.png'), optimize=True)
 with open(out('portalstone-icon-small.svg'), 'w', encoding='utf-8') as f:
     f.write(svg(simple(4.2, 3.0, False, 2.8)) + '\n')
+
+
+def wizard_small(px):
+    """Top right of every wizard page: the mark on the page's white."""
+    pad = 64 * 0.08
+    body = '<rect x="-100" y="-100" width="300" height="300" fill="#fff"/>' + full_body
+    return render(svg(body, f'{-pad} {-pad} {64 + 2 * pad} {64 + 2 * pad}'), px).convert('RGB')
+
+
+def wizard_large(w, h):
+    """Left panel of the welcome and finish pages: the mark on the dark violet glow."""
+    vw = 64 / 0.62  # the mark fills 62% of the width
+    vh = vw * h / w
+    vb = f'{(64 - vw) / 2} {(64 - vh) / 2 + vh * 0.05} {vw} {vh}'
+    body = '<rect x="-200" y="-200" width="500" height="500" fill="url(#bgg)"/>' + full_body
+    data = bytes(resvg_py.svg_to_bytes(svg_string=svg(body, vb, GLOW), width=w, height=h))
+    return Image.open(io.BytesIO(data)).convert('RGB')
+
+
+INSTALLER = os.path.join(HERE, '..', '..', '..', 'installer')
+for px in (58, 147):
+    wizard_small(px).save(os.path.join(INSTALLER, f'wizard-small-{px}.bmp'))
+for w, h in ((164, 314), (410, 797)):
+    wizard_large(w, h).save(os.path.join(INSTALLER, f'wizard-{w}.bmp'))

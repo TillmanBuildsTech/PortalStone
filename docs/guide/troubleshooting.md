@@ -6,7 +6,7 @@ title: Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
-| The page does not load | Open **PortalStone** from the Start menu. If it still fails, check `%LOCALAPPDATA%\PortalStone\logs\portalstone.log` |
+| The page does not load | Open **PortalStone** from the desktop or the Start menu. If it still fails, check `%LOCALAPPDATA%\PortalStone\logs\portalstone.log` |
 | The wrong game folder was chosen | Run setup again and pick the right one |
 | No sessions | Check that combat logging was on while you played: type `/psense` in game |
 | Sensor page is empty | Check **PortalStone Sensor** is enabled in the AddOns list, then `/reload` |

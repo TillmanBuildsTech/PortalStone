@@ -27,6 +27,20 @@ if ($Setup) {
   $port = 48120
   $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PortalStone
   if (-not $run) { throw 'no sign-in entry' }
+  # Start menu and desktop shortcuts: open the dashboard, with the icon built into the launcher.
+  $shortcuts = @(
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'PortalStone.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'PortalStone.lnk')
+  )
+  $shell = New-Object -ComObject WScript.Shell
+  foreach ($lnk in $shortcuts) {
+    if (-not (Test-Path $lnk)) { throw "no shortcut at $lnk" }
+    $s = $shell.CreateShortcut($lnk)
+    $launcher = Join-Path $dir 'PortalStone.exe'
+    if ($s.TargetPath -ne $launcher -or $s.Arguments -ne '--open') { throw "$lnk runs $($s.TargetPath) $($s.Arguments)" }
+    if (-not $s.IconLocation.StartsWith($launcher)) { throw "$lnk shows the icon from $($s.IconLocation)" }
+  }
+  'shortcuts: Start menu and desktop'
 }
 else {
   $dir = Join-Path $root 'app'
@@ -69,6 +83,7 @@ try {
     Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
     for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
     if (Test-Path $exe) { throw 'uninstall left the launcher' }
+    foreach ($lnk in $shortcuts) { if (Test-Path $lnk) { throw "uninstall left $lnk" } }
     if (Get-App $dir) { throw 'uninstall left the app running' }
     if (-not (Test-Path "$env:LOCALAPPDATA\PortalStone\portalstone.db")) { throw 'uninstall removed the history' }
     'uninstalled; history kept'

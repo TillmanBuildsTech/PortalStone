@@ -47,7 +47,8 @@ irm https://raw.githubusercontent.com/TillmanBuildsTech/PortalStone/main/install
 ```
 
 PortalStone runs quietly in the background from the time you sign in to Windows. Open it any time
-from **PortalStone** in the Start menu.
+from the **PortalStone** shortcut on your desktop or in the Start menu, or go to
+<http://127.0.0.1:48120> in your browser.
 
 ## 4. Play, then look
 
