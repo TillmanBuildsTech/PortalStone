@@ -4,6 +4,22 @@ Notable changes to PortalStone. Versions follow [semver](https://semver.org). Be
 releases are listed on the [releases page](https://github.com/TillmanBuildsTech/PortalStone/releases)
 with their generated notes; this file records each stable release.
 
+## [1.4.1] - 2026-12-16
+
+Installer polish: a desktop shortcut and a branded setup wizard.
+
+### Added
+
+- **Desktop shortcut** (optional, on by default). Setup offers "Put a PortalStone shortcut on my
+  desktop". Like the Start menu entry, it starts PortalStone if it is not running and opens the
+  dashboard. Uninstalling removes both shortcuts.
+
+### Changed
+
+- Both shortcuts now show the PortalStone icon and carry a tooltip.
+- The setup wizard shows the PortalStone mark in its side panel and corner instead of Inno Setup's
+  default images.
+
 ## [1.4.0] - 2026-12-12
 
 An opt-in log archive that keeps the Logs folder small, and Runs that recognise WoW Forever's own
