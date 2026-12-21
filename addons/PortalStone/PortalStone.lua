@@ -55,18 +55,52 @@ DB.chars = DB.chars or {}
 
 -- ---------------------------------------------------------------- helpers ---
 
+-- Secret values: in battlegrounds, instances and combat the client can hand an
+-- addon a "secret" value in place of a number or string. type() still says
+-- "number", but arithmetic, comparison or concatenation on it throws, and it
+-- taints the addon. A secret is unreadable by design, so it is treated exactly
+-- like a missing API: the number is absent. Clients without the system have no
+-- issecretvalue, and nothing is ever secret there.
+local isSecretValue = type(issecretvalue) == "function" and issecretvalue or nil
+local isSecretTable = type(issecrettable) == "function" and issecrettable or nil
+
+local function secret(v)
+  if v == nil or not isSecretValue then return false end
+  return isSecretValue(v) and true or false
+end
+
+-- nil for a secret; a table loses its secret fields (info tables from C_ APIs
+-- can mix readable and secret fields), down to a few levels of nesting.
+local function scrub(v, depth)
+  if v == nil or not isSecretValue then return v end
+  if isSecretValue(v) then return nil end
+  if type(v) ~= "table" then return v end
+  if isSecretTable and isSecretTable(v) then return nil end
+  depth = depth or 0
+  for k, x in pairs(v) do
+    if isSecretValue(x) then
+      v[k] = nil
+    elseif type(x) == "table" and depth < 3 then
+      v[k] = scrub(x, depth + 1)
+    end
+  end
+  return v
+end
+
 -- Call an API only if it exists. Custom servers drop functions; a missing one
 -- must be an absent number, never an error in the middle of a snapshot. Eight
--- return values, because the skill-line and lockout APIs return seven.
+-- return values, because the skill-line and lockout APIs return seven. A secret
+-- return is absent too (see above).
 local function safe(fn, ...)
   if type(fn) ~= "function" then return nil end
   local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
   if not ok then return nil end
-  return a, b, c, d, e, f, g, h
+  if not isSecretValue then return a, b, c, d, e, f, g, h end
+  return scrub(a), scrub(b), scrub(c), scrub(d), scrub(e), scrub(f), scrub(g), scrub(h)
 end
 
 local function round2(v)
-  if type(v) ~= "number" then return nil end
+  if type(v) ~= "number" or secret(v) then return nil end
   return math.floor(v * 100 + 0.5) / 100
 end
 
@@ -88,7 +122,7 @@ end
 -- UnitName returns only the first. Two characters sharing one would overwrite
 -- each other. Elsewhere UnitFullName's second return is the realm, not a surname.
 local function playerName()
-  local name = UnitName("player")
+  local name = safe(UnitName, "player")
   if not name or WOW_PROJECT_ID ~= 18 then return name end
   local first, surname = safe(UnitFullName, "player")
   if first and type(surname) == "string" and surname ~= "" then return first .. " " .. surname end
@@ -106,10 +140,10 @@ end
 local function identity()
   local name = playerName()
   if not name then return nil end
-  local _, class = UnitClass("player")
+  local _, class = safe(UnitClass, "player")
   -- UnitRace's second return is the locale-independent token ("Scourge", "NightElf"), and it is what
   -- has always been stored as `race`.
-  local _, race = UnitRace("player")
+  local _, race = safe(UnitRace, "player")
   local faction = safe(UnitFactionGroup, "player")
   local guild = safe(GetGuildInfo, "player")
   return {
@@ -615,7 +649,7 @@ local function itemClass(id)
   local info = itemApi("GetItemInfo")
   if classID == nil and info then
     local ok, _, _, _, _, _, _, _, _, _, _, _, c, s = pcall(info, id)
-    if ok then classID, subID = c, s end
+    if ok then classID, subID = scrub(c), scrub(s) end
   end
   return classID, subID
 end
@@ -804,6 +838,7 @@ local function hookLedger()
   -- Classic auction house: only a buyout is a purchase at the moment of the click.
   hook(G, "PlaceAuctionBid", function(list, index, bid)
     local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = pcall(GetAuctionItemInfo, list, index)
+    count, buyout, id = scrub(count), scrub(buyout), scrub(id)
     if not ok or not id or not buyout or buyout <= 0 or not bid or bid < buyout then return end
     expectPurchase(id, count or 1, bid, "ah")
   end)
@@ -1029,6 +1064,8 @@ for _, e in ipairs(LEDGER_EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 for e in pairs(BUSY_EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
+  -- Event payloads can be secret too (a unit token or spell id in a battleground).
+  arg1, arg2 = scrub(arg1), scrub(arg2)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     -- The saved table has replaced the placeholder global by now (or, on a
@@ -1099,6 +1136,16 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   want("zone", 1)
 end)
 
+-- A snapshot that fails will usually fail the same way on every tick after it:
+-- say so once per session, not once per tick.
+local reported = {}
+local function reportFailure(err)
+  local msg = secret(err) and "an unreadable (secret) value" or tostring(err)
+  if reported[msg] or not DEFAULT_CHAT_FRAME then return end
+  reported[msg] = true
+  DEFAULT_CHAT_FRAME:AddMessage("|cffff8080PortalStone|r sensor failed: " .. msg)
+end
+
 frame:SetScript("OnUpdate", function()
   local now = (GetTime and GetTime() or 0)
   holdCombatLog(now)
@@ -1112,9 +1159,7 @@ frame:SetScript("OnUpdate", function()
   local reason = pendingReason
   pendingReason = nil
   local ok, err = pcall(snapshot, reason or "tick")
-  if not ok and DEFAULT_CHAT_FRAME then
-    DEFAULT_CHAT_FRAME:AddMessage("|cffff8080PortalStone|r sensor failed: " .. tostring(err))
-  end
+  if not ok then reportFailure(err) end
 end)
 
 -- ----------------------------------------------------------------- commands ---

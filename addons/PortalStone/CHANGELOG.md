@@ -3,6 +3,13 @@
 The in-game addon's own versions. The number here is the `## Version:` in `PortalStone.toc` and the
 version CurseForge shows. The PortalStone app has its own changelog in the repository root.
 
+## [1.1.2]
+
+- No more "attempt to perform arithmetic on local 'v' (a secret number value)" spam in battlegrounds
+  such as Alterac Valley. Values the game marks as secret are skipped (recorded as absent) instead
+  of breaking the snapshot.
+- If a snapshot does fail, the error is shown in chat once per session instead of on every update.
+
 ## [1.1.1]
 
 - Consumable uses are now recorded on WoW Forever. Item details come from `C_Item`, since the bare

@@ -419,3 +419,47 @@ describe('PortalStone ledger', () => {
     expect(await get(`${char}.buys[1].src`)).toBe('ah');
   });
 });
+
+describe('PortalStone with secret values', () => {
+  /**
+   * A battleground secret, as close as a stub gets: type() says "number", and arithmetic,
+   * comparison and concatenation throw, the way the client's do.
+   */
+  const SECRETS = `
+SECRET = setmetatable({}, {
+  __mul = function() error("attempt to perform arithmetic on local 'v' (a secret number value)") end,
+  __add = function() error("attempt to perform arithmetic on a secret number value") end,
+  __lt = function() error("attempt to compare a secret number value") end,
+  __le = function() error("attempt to compare a secret number value") end,
+  __concat = function() error("attempt to concatenate a secret value") end,
+})
+local rawtype = type
+function type(v) if rawequal(v, SECRET) then return "number" end return rawtype(v) end
+function issecretvalue(v) return rawequal(v, SECRET) end
+function issecrettable() return false end
+function GetCritChance() return SECRET end
+function GetDodgeChance() return 5.126 end
+function UnitStat(_, i) if i == 1 then return SECRET end return 80 end
+`;
+
+  it('skips secret values instead of failing the snapshot (Alterac Valley)', async () => {
+    await boot(null, SECRETS);
+    await run('tick(10)');
+    expect(await get('said("sensor failed")')).toBe(false);
+    const stats = 'PortalStoneDB.chars["Dead-Realm A"].stats';
+    expect(await get(`${stats}.critMelee`)).toBeNull();
+    expect(await get(`${stats}.str`)).toBeNull();
+    expect(await get(`${stats}.agi`)).toBe(80);
+    expect(await get(`${stats}.dodge`)).toBe(5.13);
+  });
+
+  it('reports a failing snapshot once, not on every tick', async () => {
+    await boot();
+    await run('PortalStoneDB.chars = setmetatable({}, { __newindex = function() error("boom") end })');
+    await run('fire("PLAYER_LEVEL_UP"); tick(5); fire("PLAYER_LEVEL_UP"); tick(5)');
+    const failures = await get<number>(
+      '(function() local n = 0; for _, m in ipairs(chat) do if string.find(m, "sensor failed") then n = n + 1 end end; return n end)()',
+    );
+    expect(failures).toBe(1);
+  });
+});
